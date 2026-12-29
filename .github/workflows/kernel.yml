@@ -30,6 +30,11 @@ on:
         description: "Optional kernelcache or IPSW URL (empty: the [ipsw] url of the OS profile)"
         type: string
         default: ""
+      runner:
+        description: "Runner label. The arm64 macos-26 pool is short of capacity; macos-26-intel is the x64 image with the same Xcode/SDK."
+        type: choice
+        options: ["macos-26", "macos-26-intel"]
+        default: "macos-26"
 
 permissions:
   contents: read
@@ -64,7 +69,7 @@ jobs:
 
   kernel:
     needs: preflight
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 480
     # `cmd | tee log` reports tee's status, so a failing unixnu step would still show as a
     # success. -o pipefail makes the failing command decide the step.
