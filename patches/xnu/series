@@ -1,4 +1,9 @@
-# pandora device patch series (device:patches/xnu/series).
-# The board keeps no XNU patches of its own yet; every general patch lives in the arch,
-# SoC and OS series. Add one file per patch here, in application order, when the board
-# needs an XNU change.
+# pandora device patch series, applied after the arch, SoC and OS series.
+#
+# pandora-psci-idle-hooks.patch touches osfmk/arm64/cpu.c and defines the three CPU idle
+# hook variables that ArmCpu::start() links against:
+#   arm64_platform_idle_enter_hook, arm64_platform_idle_resume_hook, arm64_platform_sleep_hook
+# They are the only definitions in the kernel, so both the native build and the fileset
+# reference build resolve them, and they stay NULL unless ArmCpu installs them
+# (armcpu-psci-idle boot argument).
+pandora-psci-idle-hooks.patch
