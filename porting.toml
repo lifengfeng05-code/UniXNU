@@ -9,7 +9,7 @@ summary = "Xiaomi 17 Pro (pandora, SM8850) runs iOS 27.3 build 24C69 through the
 [[area]]
 id = "configuration"
 status = "implemented"
-components = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]
+components = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "RamBlock", "VerifiedRoot", "GopFramebuffer", "AppleKeyStoreState"]
 paths = ["board.toml", "feeds.toml", "configs/pandora_ipados27_defconfig", "configs/pandora_ipados27_4k_defconfig", "configs/pandora_bringup_defconfig", "configs/companion-pins.toml", "os-profiles/ios-27.3-24C69/profile.toml"]
 inputs = [
   "pandora is SM8850 (qcom,canoe); its CPU topology is 6 performance cores at MPIDR Aff2 0 and 2 prime cores at Aff2 1.",
@@ -130,7 +130,7 @@ evidence = [
 [[area]]
 id = "storage"
 status = "planned"
-components = []
+components = ["RamBlock", "VerifiedRoot"]
 paths = ["dts/pandora.dts"]
 inputs = [
   "SM8850 uses a UFS host controller with a QMP PHY; the pandora register windows are not verified.",
@@ -158,7 +158,7 @@ evidence = [
 [[area]]
 id = "display"
 status = "planned"
-components = []
+components = ["GopFramebuffer"]
 paths = ["board.toml", "dts/pandora.dts"]
 inputs = [
   "The panel and the DPU register block of pandora are not measured.",
