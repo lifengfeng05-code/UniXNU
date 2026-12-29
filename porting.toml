@@ -339,7 +339,7 @@ evidence = [
 id = "packaging"
 status = "planned"
 components = ["XnuPrelink"]
-paths = ["board.toml", ".github/workflows/kernel.yml"]
+paths = ["board.toml", ".github/workflows/kernel.yml", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/README.md", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/pandora.dec"]
 inputs = [
   "The kernel needs the original 24C69 kernel collection and the root images of the same build.",
 ]
@@ -351,6 +351,9 @@ procedure = [
 ]
 findings = [
   "Only the kernel step is automated today.",
+  "The kernel stage is finished: prelink emits an MH_FILESET of 94093312 bytes over 65 collection images and the native input is an MH_EXECUTE of 22919832 bytes.",
+  "package and firmware both need a UEFI checkout whose Platforms/Xiaomi holds pandoraPkg. The UEFI tree this device resolves carries only Silicon/Qualcomm/KailuaPkg (SM8550) and Platforms/Qualcomm/qrd8550Pkg, so an SM8850 platform package does not exist upstream yet.",
+  "The token that drives this repository cannot create repositories or forks (the fork API answers 403), so pandoraPkg arrives as uefi-overlay/ in this repository and CI copies it over the shared UEFI checkout before building.",
   ".github/workflows/kernel.yml runs under bash -o pipefail, so a failing unixnu step fails the job instead of reporting tee's status.",
   "The macOS job waits on a ubuntu-latest preflight, and tools/retry-kernel-run.py re-queues runs that GitHub cancelled without a runner.",
 ]
@@ -358,9 +361,9 @@ completion = [
   "The workflow uploads a boot image that the device accepts.",
 ]
 limits = [
-  "No boot image is produced yet.",
+  "No boot image is produced yet. The firmware stage is blocked on an SM8850 UEFI platform package: pandora is qcom,canoe, and every existing platform package in the UEFI tree targets SM8550.",
 ]
-next_action = ["Add the package and payload steps after the kernel builds."]
+next_action = ["Bring up the SM8850 UEFI platform package that pandoraPkg.dsc can build on, then wire the package job."]
 evidence = [
   { kind = "source", reference = ".github/workflows/kernel.yml", result = "Kernel workflow with artifact upload of the kernel and every step log." },
 ]
