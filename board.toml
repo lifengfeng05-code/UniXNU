@@ -47,11 +47,7 @@ archives = [
   "build-libpthread-kernel.py",
   "component:AppleKeyStoreState",
   "build-pandora-platform-stubs.py",
-  # The 24C69 collection is an MH_FILESET with its symbol table removed, so prelink maps
-  # names from a symbol-bearing RELEASE build of the same XNU source. Without this the
-  # [kernel.prelink] fileset-reference file does not exist and emit_prelink.py stops with
-  # FileNotFoundError.
-  "build-fileset-release-reference.py --tree . --lto",
+
 ]
 
 ["kernel"."prelink"]

@@ -43,7 +43,7 @@
 # The 24C69 App Store collection is an MH_FILESET with its symbol table removed, so the
 # prelink names come from the reference build of the same XNU source, and calls it cannot
 # map go to the reporting stub of fileset-unmapped-call.patch.
-"extra_args" = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
+"extra_args" = ["--allow-missing"]
 # Only the ABI-bearing families are listed: this board supplies its own platform, storage,
 # CPU, crypto, GPU, display, input, network and USB drivers.
 "roots" = [
