@@ -22,10 +22,11 @@ last_lba = 64007162
 lba_bytes = 4096
 
 [components]
-include = ["ArmDTPlatform", "ArmCpu", "RamBlock", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "GopFramebuffer", "AppleKeyStoreState"]
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "VerifiedRoot", "GopFramebuffer", "AppleKeyStoreState"]
 # Not selected yet, each needs a pandora build or a shared SM8850 repository:
-#   SoftwareAES (SM8850 AES bindings), Adreno840 (GPU), a pandora UFS driver, a pandora
-#   touch/HID driver, Ath12kWifi, QcaBluetooth, QcomDwc3.
+#   RamBlock (needs XNU_SOURCE_STORAGE or XNU_NATIVE_AES), SoftwareAES (SM8850 AES
+#   bindings), Adreno840 (GPU), a pandora UFS driver, a pandora touch/HID driver,
+#   Ath12kWifi, QcaBluetooth, QcomDwc3.
 
 [kernel]
 defconfig = "pandora_ipados27_defconfig"
@@ -41,7 +42,6 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
-  "component:RamBlock",
   "component:AppleKeyStoreState",
   "build-gop-legacy-display-27.py",
 ]
