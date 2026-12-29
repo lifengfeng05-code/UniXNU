@@ -54,7 +54,9 @@ archives = [
 #   kernelcache_sha256  = sha256 of out/ipsw/24C69/kernelcache.decompressed
 #   early_security_init = com.apple.driver.AppleMobileFileIntegrity=<address>
 # Until then prelink reads the 24C69 collection from the OS profile without a pin.
-roots = []
+# roots is deliberately not set here: board.toml is merged last, and an empty list would
+# replace the 33 collection families the OS profile selects, which made emit_prelink.py
+# fail with "the following arguments are required: --root".
 
 [device_tree]
 source = "device:dts/pandora.dts"
