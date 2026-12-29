@@ -1,0 +1,132 @@
+name: firmware
+
+# Builds the UEFI firmware volume for the device.
+#
+# The UEFI tree is shared and this repository cannot create the per-device fork it would
+# normally point at, so the job checks out the shared tree, copies uefi-overlay/ from the
+# device repository over it, and builds the pandora platform from that combined checkout.
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "OS profile name"
+        type: string
+        default: "ios-27.3-24C69"
+      uefi_ref:
+        description: "UniXNU/uefi-sheng commit to overlay onto"
+        type: string
+        default: "f8cd5789f33614fabee0901fbb512b050efbaa58"
+      target:
+        description: "EDK II build target"
+        type: choice
+        options: ["DEBUG", "RELEASE"]
+        default: "DEBUG"
+      runner:
+        description: "Runner label"
+        type: choice
+        options: ["macos-26", "macos-26-intel"]
+        default: "macos-26-intel"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -o pipefail
+
+jobs:
+  firmware:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: checkout device
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: select Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          "$latest/Contents/Developer/usr/bin/xcodebuild" -version
+
+      - name: tools
+        run: |
+          # EDK II CLANGPDB needs llvm and lld on PATH; the kernel job does not, which is
+          # why they are installed here only.
+          brew install cmake llvm lld ninja pkgconf bison
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          ok=1
+          for t in git make python3 cmake ninja pkgconf clang lld ld.lld llvm-objcopy dtc; do
+            command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
+          done
+          [ "$ok" = 1 ]
+
+      - name: checkout the shared UEFI tree
+        run: |
+          git init --quiet uefi
+          git -C uefi remote add origin https://github.com/UniXNU/uefi-sheng.git
+          git -C uefi fetch --quiet --depth 1 origin "$INPUT_REF"
+          git -C uefi checkout --quiet FETCH_HEAD
+          git -C uefi submodule update --init --depth 1 -- \
+            Common/Mu Common/Mu_OEM_Sample Silicium-ACPI \
+            Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
+          echo "UEfi checkout at $(git -C uefi rev-parse --short HEAD)"
+        env:
+          INPUT_REF: ${{ inputs.uefi_ref }}
+
+      - name: overlay the device package
+        run: |
+          cp -R device/uefi-overlay/. uefi/
+          ls -1 uefi/Platforms/Xiaomi/pandoraPkg uefi/Resources/Configs/pandora.toml
+
+      - name: checkout UniXNU
+        run: |
+          git clone --quiet --depth 1 https://github.com/UniXNU/UniXNU.git unixnu
+          git -C unixnu submodule update --init --depth 1 --recursive kits/XnuPrelink
+
+      - name: resolve configuration
+        run: |
+          cd unixnu
+          ./unixnu defconfig pandora_ipados27_defconfig --device ../device --os "$UNIXNU_OS"
+          ./unixnu status --device ../device --os "$UNIXNU_OS" || true
+
+      - name: fetch sources
+        run: |
+          cd unixnu
+          ./unixnu fetch --device ../device --os "$UNIXNU_OS"
+
+      - name: assemble the build tree
+        run: |
+          cd unixnu
+          ./unixnu tree --device ../device --os "$UNIXNU_OS"
+
+      - name: build firmware
+        run: |
+          cd unixnu
+          ./unixnu build firmware --device ../device --os "$UNIXNU_OS" \
+            --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee firmware.out
+
+      - name: first failing step
+        if: failure()
+        run: |
+          for f in unixnu/out/*/*/logs/firmware*.log unixnu/out/*/*/logs/basetools.log; do
+            if [ -f "$f" ]; then
+              echo "### $f"
+              tail -n 60 "$f" | sed 's/^/    /'
+            fi
+          done >> "$GITHUB_STEP_SUMMARY"
+
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ inputs.os }}
+          if-no-files-found: warn
+          path: |
+            unixnu/out/**/logs/*.log
+            unixnu/firmware.out
+            uefi/Build/pandoraPkg/**/FV/*.fd
