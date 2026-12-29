@@ -210,9 +210,14 @@ jobs:
             echo "## 24C69 kernel anchors"
             echo ""
             if [ -n "$CACHE" ] && [ -f "$CACHE" ]; then
+              DIGEST=$(shasum -a 256 "$CACHE" | awk '{print $1}')
+              # stdout as well as the summary, so the digest lands in the log and the
+              # uploaded sidecar and can be pinned in the profile.
+              echo "decoded kernelcache sha256: $DIGEST"
+              printf '%s\n' "$DIGEST" > "$CACHE.sha256"
               echo "decoded kernelcache: $CACHE"
               echo '```'
-              shasum -a 256 "$CACHE"
+              echo "$DIGEST  $CACHE"
               xcrun size -m "$CACHE" | head -5 || true
               echo '```'
             else
