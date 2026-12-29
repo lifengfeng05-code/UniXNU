@@ -29,6 +29,7 @@ procedure = [
 findings = [
   "unixnu resolves a device os-profiles directory after the core profiles/os directory, so the 24C69 profile needs no change in UniXNU.",
   "unixnu remembers -D only in out/state.json, so every workflow step passes it explicitly.",
+  "package/PandoraPlatformStubs.c defines the six board hooks ArmCpu links against as no-ops, and [kernel] archives builds it into libPandoraPlatform.a before the final link.",
   "board.toml sets device_tree.include_dirs to soc:dts, so dts/pandora.dts includes the shared sm8850.dtsi instead of carrying a private copy of the GIC and PSCI nodes.",
   "A workflow step that pipes unixnu into tee reports tee's status; the job now runs under bash -o pipefail so a failed step fails the job.",
 ]

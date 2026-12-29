@@ -46,6 +46,7 @@ archives = [
   "component:ArmCpu",
   "build-libpthread-kernel.py",
   "component:AppleKeyStoreState",
+  "build-pandora-platform-stubs.py",
 ]
 
 ["kernel"."prelink"]
