@@ -1,0 +1,18 @@
+# UniXNU SoC source for pandora: SM8850 (Snapdragon 8 Elite Gen 5, qcom,canoe).
+#
+# Shared SM8850 platform operations are not published as UniXNU-sm8850-common yet, so this
+# file carries the SoC identity the kernel step needs and nothing else. The board keeps its
+# own device tree in dts/pandora.dts and its own platform code in this repository.
+schema_version = 2
+
+[soc]
+name = "sm8850"
+description = "Qualcomm SM8850 (Snapdragon 8 Elite Gen 5, qcom,canoe)"
+source_repository = "https://github.com/ShueiTsuki/data-a-live"
+source_revision = "d2c7089b0a2e6da2b1e7e843337b503ec032b2c5"
+
+[components]
+# No shared driver implementation is selected; ArmCpu and ArmDTPlatform come from the
+# board's [components] include list.
+include = []
+optional = []
