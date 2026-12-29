@@ -17,6 +17,10 @@ CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # closure". pandora has neither yet, so the RAM block device stays off until the AES or
 # source-storage closure is qualified for this board.
 CONFIG_XNU_NATIVE_RAM_BLOCK=n
-CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# bsd_init.o and IOUserClient.cpo call native_legacy_display_probe and
+# native_legacy_display_late_probe when this switch is on. Those two symbols come from
+# build-gop-legacy-display-27.py, which is left out until a 24C69 fixture exists, so the
+# link reported "Undefined symbols ... _native_legacy_display_probe". Off for now.
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
 # Adreno 740 binds SM8550; pandora carries an Adreno 840 with no component yet.
 CONFIG_XNU_NATIVE_ADRENO=n
