@@ -148,33 +148,36 @@ jobs:
       - name: fetch sources and show the resolved profile
         run: |
           cd UniXNU
-          ./unixnu fetch 2>&1 | tee fetch.log
-          ./unixnu status --os "$UNIXNU_OS" --json 2>&1 | tee status.json
+          # -D is remembered in out/state.json; pass it explicitly so every step resolves the
+          # device even before that file exists.
+          ./unixnu fetch -D ../device --os "$UNIXNU_OS" 2>&1 | tee fetch.log
+          ./unixnu status -D ../device --os "$UNIXNU_OS" --json 2>&1 | tee status.json
 
       - name: inspect the target IPSW
         run: |
           cd UniXNU
-          ./unixnu ipsw info --os "$UNIXNU_OS" 2>&1 | tee ipsw-info.log
-          ./unixnu ipsw fetch --os "$UNIXNU_OS" KernelCache DeviceTree StaticTrustCache 2>&1 | tee ipsw-fetch.log
+          ./unixnu ipsw -D ../device --os "$UNIXNU_OS" info 2>&1 | tee ipsw-info.log
+          ./unixnu ipsw -D ../device --os "$UNIXNU_OS" fetch KernelCache DeviceTree StaticTrustCache 2>&1 | tee ipsw-fetch.log
 
       - name: assemble the build tree
         run: |
           cd UniXNU
-          ./unixnu tree --os "$UNIXNU_OS" 2>&1 | tee tree.log
+          ./unixnu tree -D ../device --os "$UNIXNU_OS" 2>&1 | tee tree.log
 
       - name: kernel anchors
         if: always()
         run: |
           cd UniXNU
-          WORK=$(python3 -c "import json;print(json.load(open('../device/env.json'))['work'])")
-          CACHE="out/ipsw/24C69/kernelcache.decompressed"
+          CACHE=$(ls -1 out/ipsw/*/kernelcache.decompressed 2>/dev/null | head -n 1)
           {
             echo "## 24C69 kernel anchors"
             echo ""
-            if [ -f "$CACHE" ]; then
+            if [ -n "$CACHE" ] && [ -f "$CACHE" ]; then
               echo "decoded kernelcache: $CACHE"
-              shasum -a 256 "$CACHE" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo '```'
+              shasum -a 256 "$CACHE"
               xcrun size -m "$CACHE" | head -5 || true
+              echo '```'
             else
               echo "kernelcache not fetched yet (ipsw step must succeed first)"
             fi
