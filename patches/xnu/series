@@ -1,5 +1,5 @@
-﻿# pandora device patch series, applied after the arch, SoC and OS series.
+# pandora device patch series, applied after the arch, SoC and OS series.
 #
 # Empty: no board patch applies to the pinned xnu-12377 tree yet. The CPU idle hooks that
-# ArmCpu links against are provided by package/PandoraPlatformStubs.c instead, which the
-# native link force-loads through CONFIG_XNU_EXTRA_LD_ARCHIVES.
+# ArmCpu links against come from package/PandoraPlatformStubs.c, which the native link
+# force-loads through CONFIG_XNU_EXTRA_LD_ARCHIVES.
