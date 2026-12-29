@@ -35,7 +35,10 @@ config_fragments = ["arch:configs/common.config", "os:configs/ipados.config"]
 # kept so the ordered list stays complete.
 patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
 # Archive commands in dependency order. The Adreno740 recipe binds the SM8550 GPU and is
-# left out; only the architecture-mandatory archives are linked.
+# left out. So is build-gop-legacy-display-27.py: its class ABI comes from the reviewed
+# legacy-display-24A446.json fixture (iPadOS 27 collection addresses) and the builder
+# refuses any other build, so 24C69 needs its own fixture before the display path returns.
+# Only the archives without a board-specific fixture are linked.
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
@@ -43,7 +46,6 @@ archives = [
   "component:ArmCpu",
   "build-libpthread-kernel.py",
   "component:AppleKeyStoreState",
-  "build-gop-legacy-display-27.py",
 ]
 
 ["kernel"."prelink"]
