@@ -39,6 +39,10 @@ on:
         description: "Install the Homebrew tools (EDK II/package steps need llvm and lld; the kernel step does not)"
         type: boolean
         default: false
+      skip_prelink:
+        description: "Copy the built native kernel to kernel.macho without adding kernelcache kexts"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -241,10 +245,12 @@ jobs:
           args=()
           if [ -n "$INPUT_PAGE" ]; then args+=(--page-size "$INPUT_PAGE"); fi
           if [ -n "$INPUT_CACHE" ]; then args+=(--kernelcache "$INPUT_CACHE"); fi
+          if [ "$INPUT_SKIP_PRELINK" = "true" ]; then args+=(--skip-prelink); fi
           ./unixnu build kernel -D ../device --os "$UNIXNU_OS" "${args[@]}" 2>&1 | tee kernel.out
         env:
           INPUT_PAGE: ${{ inputs.page_size }}
           INPUT_CACHE: ${{ inputs.kernelcache_url }}
+          INPUT_SKIP_PRELINK: ${{ inputs.skip_prelink }}
 
       - name: first failing step
         if: failure()
