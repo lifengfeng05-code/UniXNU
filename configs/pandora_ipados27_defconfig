@@ -24,3 +24,7 @@ CONFIG_XNU_NATIVE_RAM_BLOCK=n
 CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
 # Adreno 740 binds SM8550; pandora carries an Adreno 840 with no component yet.
 CONFIG_XNU_NATIVE_ADRENO=n
+
+# package/PandoraPlatformStubs.c supplies the six board hooks ArmCpu expects. Force-load
+# its archive so the linker keeps the symbols even though nothing else references them yet.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/pandora-platform/libPandoraPlatform.a"
