@@ -220,6 +220,11 @@ jobs:
         run: |
           cd UniXNU
           CACHE=$(ls -1 out/ipsw/*/kernelcache.decompressed 2>/dev/null | head -n 1)
+          # The digest goes to stdout first, so the step log carries it even when the
+          # summary redirect swallows the rest.
+          if [ -n "$CACHE" ] && [ -f "$CACHE" ]; then
+            echo "decoded kernelcache sha256: $(shasum -a 256 "$CACHE" | awk '{print $1}')"
+          fi
           {
             echo "## 24C69 kernel anchors"
             echo ""
@@ -280,6 +285,7 @@ jobs:
             UniXNU/out/**/kernel/kernel.macho
             UniXNU/out/**/kernel/kernel.json
             UniXNU/out/**/logs/*.log
+            UniXNU/out/ipsw/*/kernelcache.decompressed.sha256
             UniXNU/defconfig.log
             UniXNU/fetch.log
             UniXNU/status.json
