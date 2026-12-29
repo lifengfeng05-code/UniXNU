@@ -1,10 +1,9 @@
 # Shared SM8850 resources of the pandora board.
 #
-# UniXNU-sm8850-common is not published, so this feed points at the pandora bring-up
-# repository, whose wsl/ directory holds the platform operations (PMGR, GIC, GPU, audio,
-# thermal) used by the reference port. pin the commit after reviewing those sources.
+# UniXNU-sm8850-common is not published, so the SoC source is local: soc/soc.toml in this
+# repository carries the SM8850 identity and the revision it was reviewed against. The
+# upstream reference port is recorded there, not fetched by the build.
 [[source]]
 kind = "soc"
 name = "sm8850"
-git = "https://github.com/ShueiTsuki/data-a-live.git"
-commit = "d2c7089b0a2e6da2b1e7e843337b503ec032b2c5"
+local = "soc"
