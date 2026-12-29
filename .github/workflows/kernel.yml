@@ -140,13 +140,16 @@ jobs:
 
       - name: tools
         run: |
-          brew install bison cmake dtc llvm lld mtools ninja pkgconf unifdef zstd
+          # Only what the kernel step actually calls. Homebrew llvm/lld are for EDK II and
+          # must stay off PATH anyway; on the x64 image they have no bottle and build from
+          # source for tens of minutes. cmake/ninja/pkgconf belong to the package step.
+          brew install bison dtc unifdef zstd mtools
           BISON_PREFIX=$(brew --prefix bison)
           echo "$BISON_PREFIX/bin" >> "$GITHUB_PATH"
           # Kernel build tools that the XNU makefiles and the prelink step call.
           ok=1
-          for t in git make python3 cmake ninja dtc fdtget fdtput mformat mcopy \
-                   compression_tool unifdef zstd xcrun xcodebuild aea; do
+          for t in git make python3 dtc fdtget unifdef zstd xcrun xcodebuild \
+                   compression_tool clang ld; do
             command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
           done
           xcrun --find migcom >/dev/null || { echo "::error::missing migcom"; ok=0; }
