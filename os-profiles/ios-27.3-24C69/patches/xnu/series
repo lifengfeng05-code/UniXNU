@@ -1,5 +1,6 @@
 # OS patch series for the ios-27.3-24C69 profile, applied after the arch series.
 #
-# The Darwin 26 system calls and KPIs live in the arch series
+# Every entry is a path relative to this file's directory. The Darwin 26 system calls and
+# KPIs, including darwin26-syscalls.patch, live in the arch series
 # (profiles/arch/arm64e/patches/xnu/series), so only the iOS specific patch is listed here.
 xnu-12377/ios-auth-compat-addon-mount.patch
