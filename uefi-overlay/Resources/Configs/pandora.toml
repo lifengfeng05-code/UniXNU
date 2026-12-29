@@ -1,4 +1,4 @@
-﻿#
+#
 # Boot Shim Configs
 #
 [boot_shim]
@@ -7,9 +7,9 @@ requires_kernel_header = true
 #
 # UEFI FD Configs
 #
-# The base and size are the SM8850 reference package's, not measured on pandora: the FD
-# sits just below the UEFI stack. Replace them with pandora's own placement once the
-# bootloader log reports where it loads the image.
+# The base and size come from the SM8850 reference package, not from pandora: the FD sits
+# just below the UEFI stack. Replace them with pandora's own placement once the bootloader
+# log reports where it loads the image.
 [uefi_fd]
 base = 0xC6900000
 size = 0x300000
