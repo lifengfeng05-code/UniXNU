@@ -35,6 +35,10 @@ on:
         type: choice
         options: ["macos-26", "macos-26-intel"]
         default: "macos-26"
+      install_tools:
+        description: "Install the Homebrew tools (EDK II/package steps need llvm and lld; the kernel step does not)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -140,21 +144,27 @@ jobs:
 
       - name: tools
         run: |
-          # Only what the kernel step actually calls. Homebrew llvm/lld are for EDK II and
-          # must stay off PATH anyway; on the x64 image they have no bottle and build from
-          # source for tens of minutes. cmake/ninja/pkgconf belong to the package step.
-          brew install bison dtc unifdef zstd mtools
-          BISON_PREFIX=$(brew --prefix bison)
-          echo "$BISON_PREFIX/bin" >> "$GITHUB_PATH"
-          # Kernel build tools that the XNU makefiles and the prelink step call.
+          # The kernel step needs Xcode's toolchain and nothing from Homebrew: the XNU
+          # makefiles call xcrun's clang, ld, migcom, iig and unifdef (the unifdef in
+          # XcodeDefault.xctoolchain, as the bootstrap log shows). Homebrew on the x64
+          # image has no bottle for llvm/lld and spends twenty-plus minutes compiling.
+          if [ "$INPUT_INSTALL" = "true" ]; then
+            brew install bison cmake dtc lld llvm mtools ninja pkgconf unifdef zstd
+            {
+              echo "$(brew --prefix bison)/bin"
+              echo "$HOME/.cargo/bin"
+            } >> "$GITHUB_PATH"
+          fi
           ok=1
-          for t in git make python3 dtc fdtget unifdef zstd xcrun xcodebuild \
-                   compression_tool clang ld; do
+          for t in git make python3 xcrun xcodebuild compression_tool; do
             command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
           done
-          xcrun --find migcom >/dev/null || { echo "::error::missing migcom"; ok=0; }
-          xcrun --find iig    >/dev/null || { echo "::error::missing iig"; ok=0; }
+          for t in clang ld migcom iig unifdef; do
+            xcrun --find "$t" >/dev/null || { echo "::error::missing Xcode tool: $t"; ok=0; }
+          done
           [ "$ok" = 1 ]
+        env:
+          INPUT_INSTALL: ${{ inputs.install_tools }}
 
       - name: resolve configuration
         id: cfg
