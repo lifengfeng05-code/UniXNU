@@ -10,12 +10,18 @@ The compiler command is the one XNU used for a kernel C file of the same build, 
 object matches the kernel's target, SDK and headers.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'package/PandoraPlatformStubs.c'
+# The archive builders run inside the assembled tree, which does not carry the device
+# package directory; unixnu exports the device repository as UNIXNU_DEVICE.
+DEVICE = Path(os.environ['UNIXNU_DEVICE']) if os.environ.get('UNIXNU_DEVICE') else ROOT
+SOURCE = next((p for p in (ROOT / 'package/PandoraPlatformStubs.c',
+                           DEVICE / 'package/PandoraPlatformStubs.c') if p.is_file()),
+              ROOT / 'package/PandoraPlatformStubs.c')
 OBJECT_DIR = ROOT / 'build/pandora-platform'
 RECORD = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/vfs_conf.o.json'
 
