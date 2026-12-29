@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Shared SM8850 description (soc:dts/sm8850.dtsi).
+//
+// Only what more than one board needs: the SoC identity, the core cluster layout and the
+// interrupt controller. The board's device tree includes this file and adds memory,
+// reserved regions and peripherals. Register windows marked unverified stay out until
+// they are read from a vendor device tree.
+/ {
+    compatible = "qcom,sm8850", "qcom,canoe";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    interrupt-parent = <&soc_gic>;
+
+    // 6 performance cores at MPIDR Aff2 0, then 2 prime cores at Aff2 1.
+    sm8850_cores: cpus {
+        #address-cells = <2>;
+        #size-cells = <0>;
+        timebase-frequency = <24000000>;
+    };
+
+    soc_gic: interrupt-controller@17000000 {
+        compatible = "arm,gic-v3";
+        unixnu,adt-name = "intc";
+        // GICD 0x17000000, GICR 0x17080000 (stride 0x40000), ITS 0x17040000.
+        reg = <0 0x17000000 0 0x10000>, <0 0x17080000 0 0x400000>, <0 0x17040000 0 0x40000>;
+        #interrupt-cells = <4>;
+        #address-cells = <0>;
+        interrupt-controller;
+        redistributor-stride = <0 0x40000>;
+    };
+
+    psci {
+        compatible = "arm,psci-1.0";
+        method = "smc";
+    };
+};

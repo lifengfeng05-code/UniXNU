@@ -1,0 +1,3 @@
+# SM8850 patch series (soc:patches/xnu/series). Empty until the shared platform
+# operations land in a published UniXNU-sm8850-common; the boot-critical patches stay in
+# the arch series so this list can grow without reordering them.

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// /include/ "sm8850.dtsi" once UniXNU-sm8850-common publishes its SoC DTSI.
-//
 // Xiaomi 17 Pro (pandora, SM8850 / qcom,canoe). CPU topology follows the live device
 // (6 performance cores, MPIDR Aff2=0, plus 2 prime cores, MPIDR Aff2=1). The SoC node
 // here carries only what the kernel needs before the board drivers take over; the rest
 // belongs to the shared SoC repository.
 /dts-v1/;
+/include/ "sm8850.dtsi"
 
 / {
     model = "Xiaomi 17 Pro";
