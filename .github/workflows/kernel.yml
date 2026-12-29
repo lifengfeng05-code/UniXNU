@@ -39,7 +39,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub-hosted macos-26 arm64 runners run short of capacity: a job can sit queued and be
+  # cancelled about 15 minutes later without a runner ("The job was not acquired by Runner
+  # of type hosted even after multiple attempts"). This gate holds the heavy job until a
+  # cheap ubuntu job has shown the repository's Actions minutes are usable.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+      - name: state the target
+        run: |
+          echo "## kernel target" >> "$GITHUB_STEP_SUMMARY"
+          python3 - ../device/board.toml <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import sys, tomllib
+          board = tomllib.load(open(sys.argv[1], 'rb'))
+          print('- board:', board['board']['name'], board['board']['soc'])
+          print('- os profile:', board['board']['os_profile'])
+          print('- defconfig:', board['kernel']['defconfig'])
+          print('- runner: macos-26 (queued jobs are cancelled after ~15 min when the arm64 pool is short)')
+          PY
+
   kernel:
+    needs: preflight
     runs-on: macos-26
     timeout-minutes: 480
     # `cmd | tee log` reports tee's status, so a failing unixnu step would still show as a
