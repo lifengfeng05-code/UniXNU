@@ -7,8 +7,10 @@ CONFIG_XNU_BUILD_ARCHIVES=y
 CONFIG_XNU_ARM64_16K_PAGES=y
 CONFIG_XNU_EXTRA_CFLAGS="-Os -Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding"
 CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
-# The prelinked kernel collection provides crypto; no source corecrypto is built for now.
-CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
+# Match the archives: build-corecrypto-14.py links a source corecrypto, so the bootstrap is
+# the source one. With "prelinked" the collection path expects a __fips_hmacs section in the
+# native image, which emit_prelink needs to seal and this kernel does not carry.
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
