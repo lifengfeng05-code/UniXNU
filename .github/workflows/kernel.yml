@@ -1,0 +1,228 @@
+name: kernel
+
+# Kernel-only build of the device repository on a macOS runner.
+#
+# Runs, in this order: `unixnu defconfig`, `unixnu fetch`, `unixnu status --json`,
+# `unixnu ipsw info`, `unixnu tree`, `unixnu build kernel`. It prints the anchors the
+# selected OS profile still needs (kernelcache sha256, Mach-O header, collection kexts)
+# as a job summary, and uploads the kernel plus every logs/*.log file.
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "OS profile (os-profiles/<name> or a profiles/os directory of UniXNU)"
+        type: string
+        default: "ios-27.3-24C69"
+      defconfig:
+        description: "Device defconfig name in configs/ (empty: the [kernel] defconfig of board.toml)"
+        type: string
+        default: ""
+      unixnu_ref:
+        description: "UniXNU core ref (empty: commit pinned in configs/companion-pins.toml)"
+        type: string
+        default: ""
+      page_size:
+        description: "CPU page size in bytes (empty: taken from the defconfig)"
+        type: string
+        default: ""
+      kernelcache_url:
+        description: "Optional kernelcache or IPSW URL (empty: the [ipsw] url of the OS profile)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-${{ github.ref }}-${{ inputs.os }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: macos-26
+    timeout-minutes: 480
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      UNIXNU_OS: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: resolve the UniXNU commit
+        id: pins
+        run: |
+          eval "$(python3 - device/configs/companion-pins.toml <<'PY'
+          import re, shlex, sys
+          from pathlib import Path
+
+          text = Path(sys.argv[1]).read_text(encoding='utf-8')
+          try:
+              import tomllib
+              commit = tomllib.loads(text)['companion']['unixnu']['commit']
+          except ModuleNotFoundError:
+              commit = ''
+              for line in text.splitlines():
+                  line = line.split('#', 1)[0].strip()
+                  m = re.match(r'^commit\s*=\s*"([0-9a-fA-F]{40})"$', line)
+                  if m:
+                      commit = m.group(1)
+          if not re.fullmatch(r'[0-9a-f]{40}', commit):
+              raise SystemExit('companion-pins.toml needs companion.unixnu commit')
+          print('PIN_UNIXNU=' + shlex.quote(commit))
+          PY
+          )"
+          REF="${INPUT_REF:-$PIN_UNIXNU}"
+          echo "unixnu_ref=$REF" >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_REF: ${{ inputs.unixnu_ref }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ steps.pins.outputs.unixnu_ref }}
+          path: UniXNU
+          submodules: recursive
+
+      - name: select Xcode
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_26" ] && [ -d "$LATEST_26/Contents/Developer" ]; then
+              XCODE_DEV="$LATEST_26/Contents/Developer"
+            elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+              XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
+            fi
+          fi
+          [ -n "$XCODE_DEV" ] || { echo "No usable Xcode installation found under /Applications" >&2; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+
+      - name: tools
+        run: |
+          brew install bison cmake dtc llvm lld mtools ninja pkgconf unifdef zstd
+          BISON_PREFIX=$(brew --prefix bison)
+          echo "$BISON_PREFIX/bin" >> "$GITHUB_PATH"
+          # Kernel build tools that the XNU makefiles and the prelink step call.
+          ok=1
+          for t in git make python3 cmake ninja dtc fdtget fdtput mformat mcopy \
+                   compression_tool unifdef zstd xcrun xcodebuild aea; do
+            command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
+          done
+          xcrun --find migcom >/dev/null || { echo "::error::missing migcom"; ok=0; }
+          xcrun --find iig    >/dev/null || { echo "::error::missing iig"; ok=0; }
+          [ "$ok" = 1 ]
+
+      - name: resolve configuration
+        id: cfg
+        run: |
+          cd UniXNU
+          DEFCONFIG="${INPUT_DEFCONFIG}"
+          if [ -z "$DEFCONFIG" ]; then
+            DEFCONFIG=$(python3 - ../device/board.toml <<'PY'
+          import sys, tomllib
+          print(tomllib.load(open(sys.argv[1], 'rb'))['kernel']['defconfig'])
+          PY
+            )
+          fi
+          echo "defconfig=$DEFCONFIG" >> "$GITHUB_OUTPUT"
+          ./unixnu defconfig "$DEFCONFIG" -D ../device 2>&1 | tee defconfig.log
+          python3 - ../device/env.json "$DEFCONFIG" "$UNIXNU_OS" <<'PY'
+          import json, sys, tomllib
+          from pathlib import Path
+          board = tomllib.load(open(Path('..') / 'device' / 'board.toml', 'rb'))
+          name = board['board']['name']
+          work = Path('out') / name / sys.argv[3] / (sys.argv[2].removesuffix('_defconfig'))
+          json.dump({'board': name, 'work': str(work)}, open(sys.argv[1], 'w'))
+          PY
+          cat ../device/env.json
+        env:
+          INPUT_DEFCONFIG: ${{ inputs.defconfig }}
+
+      - name: fetch sources and show the resolved profile
+        run: |
+          cd UniXNU
+          ./unixnu fetch 2>&1 | tee fetch.log
+          ./unixnu status --os "$UNIXNU_OS" --json 2>&1 | tee status.json
+
+      - name: inspect the target IPSW
+        run: |
+          cd UniXNU
+          ./unixnu ipsw info --os "$UNIXNU_OS" 2>&1 | tee ipsw-info.log
+          ./unixnu ipsw fetch --os "$UNIXNU_OS" KernelCache DeviceTree StaticTrustCache 2>&1 | tee ipsw-fetch.log
+
+      - name: assemble the build tree
+        run: |
+          cd UniXNU
+          ./unixnu tree --os "$UNIXNU_OS" 2>&1 | tee tree.log
+
+      - name: kernel anchors
+        if: always()
+        run: |
+          cd UniXNU
+          WORK=$(python3 -c "import json;print(json.load(open('../device/env.json'))['work'])")
+          CACHE="out/ipsw/24C69/kernelcache.decompressed"
+          {
+            echo "## 24C69 kernel anchors"
+            echo ""
+            if [ -f "$CACHE" ]; then
+              echo "decoded kernelcache: $CACHE"
+              shasum -a 256 "$CACHE" | tee -a "$GITHUB_STEP_SUMMARY"
+              xcrun size -m "$CACHE" | head -5 || true
+            else
+              echo "kernelcache not fetched yet (ipsw step must succeed first)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: build kernel
+        run: |
+          cd UniXNU
+          args=()
+          if [ -n "$INPUT_PAGE" ]; then args+=(--page-size "$INPUT_PAGE"); fi
+          if [ -n "$INPUT_CACHE" ]; then args+=(--kernelcache "$INPUT_CACHE"); fi
+          ./unixnu build kernel -D ../device --os "$UNIXNU_OS" "${args[@]}" 2>&1 | tee kernel.out
+        env:
+          INPUT_PAGE: ${{ inputs.page_size }}
+          INPUT_CACHE: ${{ inputs.kernelcache_url }}
+
+      - name: first failing step
+        if: failure()
+        run: |
+          WORK=$(python3 -c "import json;print(json.load(open('device/env.json'))['work'])")
+          echo "## logs" >> "$GITHUB_STEP_SUMMARY"
+          for log in "$WORK"/logs/*.log; do
+            [ -f "$log" ] || continue
+            echo "- $log ($(wc -c < "$log") bytes)" >> "$GITHUB_STEP_SUMMARY"
+            case "$(basename "$log")" in
+              kernel.log|kernel-bootstrap.log|prelink.log)
+                echo '```' >> "$GITHUB_STEP_SUMMARY"
+                tail -c 6000 "$log" >> "$GITHUB_STEP_SUMMARY"
+                echo '```' >> "$GITHUB_STEP_SUMMARY"
+                ;;
+            esac
+          done
+
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ inputs.os }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            UniXNU/out/**/kernel/kernel.macho
+            UniXNU/out/**/kernel/kernel.json
+            UniXNU/out/**/logs/*.log
+            UniXNU/defconfig.log
+            UniXNU/fetch.log
+            UniXNU/status.json
+            UniXNU/ipsw-info.log
+            UniXNU/ipsw-fetch.log
+            UniXNU/tree.log
+            UniXNU/kernel.out

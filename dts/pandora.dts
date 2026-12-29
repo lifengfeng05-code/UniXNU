@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// /include/ "sm8850.dtsi" once UniXNU-sm8850-common publishes its SoC DTSI.
+//
+// Xiaomi 17 Pro (pandora, SM8850 / qcom,canoe). CPU topology follows the live device
+// (6 performance cores, MPIDR Aff2=0, plus 2 prime cores, MPIDR Aff2=1). The SoC node
+// here carries only what the kernel needs before the board drivers take over; the rest
+// belongs to the shared SoC repository.
+/dts-v1/;
+
+/ {
+    model = "Xiaomi 17 Pro";
+    compatible = "xiaomi,pandora", "qcom,sm8850", "qcom,canoe";
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    cpus {
+        #address-cells = <2>;
+        #size-cells = <0>;
+        timebase-frequency = <24000000>;
+
+        cpu0: cpu@0 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x0>; };
+        cpu1: cpu@100 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x100>; };
+        cpu2: cpu@200 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x200>; };
+        cpu3: cpu@300 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x300>; };
+        cpu4: cpu@400 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x400>; };
+        cpu5: cpu@500 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x500>; };
+        cpu6: cpu@10000 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x10000>; };
+        cpu7: cpu@10100 { device_type = "cpu"; compatible = "arm,oryon"; reg = <0 0x10100>; };
+    };
+
+    psci { compatible = "arm,psci-1.0"; method = "smc"; };
+
+    soc {
+        compatible = "simple-bus";
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        // GICv3: distributor 0x17000000, redistributors 0x17080000 (stride 0x40000),
+        // ITS 0x17040000.
+        gic: interrupt-controller@17000000 {
+            compatible = "arm,gic-v3";
+            unixnu,adt-name = "intc";
+            reg = <0 0x17000000 0 0x10000>, <0 0x17080000 0 0x400000>, <0 0x17040000 0 0x40000>;
+            #interrupt-cells = <4>;
+            #address-cells = <0>;
+            interrupt-controller;
+            redistributor-stride = <0 0x40000>;
+        };
+
+        // UFS host controller and QMP PHY: addresses still to be confirmed against the
+        // pandora device tree before the storage driver binds.
+        ufs: ufshc@1d84000 {
+            compatible = "qcom,sm8850-ufshc";
+            unixnu,adt-name = "ufshc";
+            reg = <0 0x1d84000 0 0x3000>;
+            status = "disabled";
+        };
+
+        ufsphy: phy@1d80000 {
+            compatible = "qcom,sm8850-qmp-ufs-phy";
+            unixnu,adt-name = "ufsphy";
+            reg = <0 0x1d80000 0 0x2000>;
+            status = "disabled";
+        };
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        // Placeholder window; DarwinBoot publishes the real free ranges from the UEFI map.
+        reg = <0 0x80000000 0 0x80000000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        splash_region: framebuffer@fc800000 {
+            label = "cont_splash_region";
+            reg = <0 0xfc800000 0 0x2b00000>;
+            no-map;
+        };
+    };
+};
+
+// The two prime cores form the P cluster; the other six run as the E cluster until the
+// scheduler observes the real capacities at boot.
+&cpu0 { unixnu,cluster-type = "E"; };
+&cpu1 { unixnu,cluster-type = "E"; };
+&cpu2 { unixnu,cluster-type = "E"; };
+&cpu3 { unixnu,cluster-type = "E"; };
+&cpu4 { unixnu,cluster-type = "E"; };
+&cpu5 { unixnu,cluster-type = "E"; };
+&cpu6 { unixnu,cluster-type = "P"; };
+&cpu7 { unixnu,cluster-type = "P"; };

@@ -1,8 +1,8 @@
 # Agent instructions
 
-This repository owns sheng board configuration, peripherals, firmware
-selection, partition layout, power policy, and packaging. Shared SM8550
-resources and operations belong to `UniXNU-sm8550-common`. The documentation
+This repository owns pandora board configuration, peripherals, firmware
+selection, partition layout, power policy, and packaging. Shared SM8850
+resources and operations belong to `UniXNU-sm8850-common`. The documentation
 site, component catalog, and common build tools belong to `UniXNU`.
 
 Read the following before editing:
@@ -23,17 +23,17 @@ ABI, and board dependencies. Use canonical component names in sources,
 paths, build commands, and dependencies. Preserve source filenames,
 runtime classes, bundle IDs, plugin filenames, symbols, and protocol IDs.
 
-Use `dts/sheng.dts` for board hardware and include the selected SoC DTSI.
+Use `dts/pandora.dts` for board hardware and include the selected SoC DTSI.
 Keep GPU votes and signed ZAP firmware inputs with the board. Inspect
 `local.toml` and CLI overrides before changing source pins.
 
 Run from the UniXNU checkout:
 
 ```sh
-./unixnu defconfig sheng_defconfig --device ../UniXNU-sheng
-./unixnu status --device ../UniXNU-sheng --json
-./unixnu tree --device ../UniXNU-sheng
-./unixnu build kernel --device ../UniXNU-sheng
+./unixnu defconfig pandora_ipados27_defconfig --device ../UniXNU-pandora
+./unixnu status --device ../UniXNU-pandora --json
+./unixnu tree --device ../UniXNU-pandora
+./unixnu build kernel --device ../UniXNU-pandora
 ```
 
 Use the README for firmware and payload inputs. Run existing checks

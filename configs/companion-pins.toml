@@ -1,6 +1,7 @@
-# Pinned companion repository commits for reproducible UniXNU-sheng builds and releases.
+# Pinned companion repository commits for reproducible pandora builds and releases.
 # Update these 40-character commit SHAs when intentionally bumping UniXNU, NativeMetal,
-# or uefi-sheng. UniXNU-sm8550-common is pinned in feeds.toml and unixnu.lock.
+# or the pandora UEFI repository. UniXNU-sm8850-common is pinned in feeds.toml and
+# unixnu.lock.
 
 [companion.unixnu]
 repository = "UniXNU/UniXNU"
@@ -11,5 +12,7 @@ repository = "UniXNU/NativeMetal"
 commit = "19d7e705ad716b3659908a7bc2eb7536de0b65e0"
 
 [companion.uefi]
+# pandora has no published UEFI repository yet; this is the sheng fork used by the
+# reference port until a pandoraPkg exists.
 repository = "UniXNU/uefi-sheng"
 commit = "f8cd5789f33614fabee0901fbb512b050efbaa58"

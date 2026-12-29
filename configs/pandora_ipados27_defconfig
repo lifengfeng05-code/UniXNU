@@ -1,0 +1,22 @@
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_EXTRA_CFLAGS="-Os -Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding"
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+# The board's own source-storage archive carries the signed root policies; pandora has no
+# such build yet, so the kernel takes its storage from the prelinked families only.
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+# Data volume UUID of the pandora installation seed; replaced once the seed exists.
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="00000000-0000-0000-0000-000000000000"
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# Adreno 840 on SM8850: no Adreno740 build binds to it, so the GPU driver is not linked
+# until a pandora component exists.
+CONFIG_XNU_NATIVE_ADRENO=n

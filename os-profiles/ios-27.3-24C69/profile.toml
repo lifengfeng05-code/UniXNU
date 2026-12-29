@@ -1,0 +1,128 @@
+# iOS 27.3 (24C69) — device repository profile.
+#
+# profiles.py looks for OS profiles under the UniXNU checkout first and then under
+# <device>/os-profiles/<name>, so this file is selected with:
+#   ./unixnu build kernel -D ../<device> --os ios-27.3-24C69
+# Nothing here reuses another OS family: the IPSW, the prelink anchors and the root
+# identity all belong to Apple's iOS 27.3 build 24C69 for iPhone18,1 (iPhone 17 Pro,
+# board V53AP, t8150). Apple reference and kernel source pins stay at the release the
+# UniXNU tree is pinned to (xnu-12377).
+
+["os"]
+"name" = "ios-27.3-24C69"
+"arch" = "arm64e"
+"darwin" = "25.5.0"
+# iOS 27 userlands run on xnu-12377 with the Darwin 26 system calls; the arch profile's
+# patch series (profiles/arch/arm64e/patches/xnu/series) carries them.
+"xnu_version" = "12377.121.6"
+"xnu_revision" = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+"driverkit_tag" = "xnu-12377.121.6"
+"trustcache_tag" = "xnu-8796.101.5"
+"ios_version" = "27.3"
+"abi" = []
+
+
+["ipsw"]
+# Read with HTTP range requests by `unixnu ipsw`; never downloaded whole.
+"url" = "https://updates.cdn-apple.com/2026FallFCS/fb00106d-b483-4b52-94be-7716af3d1830/iPhone18,1_27.3_24C69_Restore.ipsw"
+"product" = "iPhone18,1"
+"version" = "27.3"
+"build" = "24C69"
+# iPhone18,1 (iPhone 17 Pro): board V53AP, platform t8150, cpid 33104, bdid 12.
+"device_class" = "v53ap"
+"chip_id" = 33104
+"board_id" = 12
+"fetch" = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
+
+
+["kernel"]
+
+["kernel"."prelink"]
+"tool" = "kits/XnuPrelink/emit_prelink.py"
+"kernel" = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+# The 24C69 App Store collection is an MH_FILESET with its symbol table removed, so the
+# prelink names come from the reference build of the same XNU source, and calls it cannot
+# map go to the reporting stub of fileset-unmapped-call.patch.
+"extra_args" = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
+# Only the ABI-bearing families are listed: this board supplies its own platform, storage,
+# CPU, crypto, GPU, display, input, network and USB drivers.
+"roots" = [
+  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+  "com.apple.kext.AppleMatch",
+  "com.apple.kext.CoreTrust",
+  "com.apple.kec.Libm",
+  "com.apple.kec.corecrypto",
+  "com.apple.security.sandbox",
+  "com.apple.security.AppleImage4",
+  "com.apple.driver.IODARTFamily",
+  "com.apple.driver.AppleEffaceableStorage",
+  "com.apple.driver.AppleMobileFileIntegrity",
+  "com.apple.iokit.CoreAnalyticsFamily",
+  "com.apple.iokit.IOCryptoAcceleratorFamily",
+  "com.apple.iokit.IOReportFamily",
+  "com.apple.iokit.IOStorageFamily",
+  "com.apple.iokit.IOGPUFamily",
+  "com.apple.iokit.IOSurface",
+  "com.apple.iokit.IOAVFamily",
+  "com.apple.iokit.IOAudio2Family",
+  "com.apple.iokit.IOCECFamily",
+  "com.apple.iokit.IOHDCPFamily",
+  "com.apple.iokit.IOMobileGraphicsFamily",
+  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
+  "com.apple.iokit.IOHIDFamily",
+  "com.apple.iokit.IOHIDEventDriver",
+  "com.apple.iokit.IOUSBDeviceFamily",
+  "com.apple.iokit.IOUSBHostFamily",
+  "com.apple.iokit.IOSCSIArchitectureModelFamily",
+  "com.apple.iokit.IOSCSIBlockCommandsDevice",
+  "com.apple.iokit.IOUSBMassStorageDriver",
+  "com.apple.driver.AppleUSBXDCI",
+  "com.apple.driver.AppleUSBDeviceMux",
+  "com.apple.driver.usb.AppleUSBXHCI",
+  "com.apple.driver.usb.AppleUSBHub",
+  "com.apple.driver.usb.AppleUSBHostCompositeDevice",
+  "com.apple.driver.usb.IOUSBHostHIDDevice",
+]
+
+
+["adt"]
+
+["adt"."root"]
+
+["adt"."root"."string"]
+"model" = "iPhone18,1"
+"target-type" = "V53"
+"compatible" = "V53AP"
+
+
+["adt"."chosen"]
+
+["adt"."chosen"."string"]
+"osenvironment" = "main"
+"crypto-hash-method" = "sha2-384"
+
+["adt"."chosen"."u32"]
+"board-id" = 12
+"security-domain" = 1
+"certificate-production-status" = 0
+"effective-production-status-ap" = 0
+"certificate-security-mode" = 1
+"effective-security-mode-sep" = 1
+"amfi-only-platform-code" = 1
+
+
+[userdata]
+windows = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true }]
+
+
+# Anchors of the 24C69 kernel collection and of its root images.
+# Filled by `unixnu run-ios273-anchors` (or by hand from the run summary). Until
+# kernelcache_sha256 is set, prelink takes the kernelcache from the IPSW unverified.
+[root]
+# os_volume_uuid       = ""   # APFS volume UUID of 141-81072-101.dmg.aea (OS)
+# os_image_sha256      = ""
+# systemos_volume_uuid = ""   # APFS volume UUID of 141-81956-108.dmg.aea (Cryptex1,SystemOS)
+# systemos_image_sha256 = ""
+
+[payload.adt]
+# root_match_volume_uuid = "" # same as [root] os_volume_uuid

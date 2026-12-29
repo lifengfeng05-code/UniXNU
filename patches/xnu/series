@@ -1,4 +1,4 @@
-# Board patch paths, one per line in application order.
-zzyd-sheng-audio-addon-mount.patch
-zzye-sheng-cpu-idle.patch
-zzyf-sheng-amp.patch
+# pandora device patch series (device:patches/xnu/series).
+# The board keeps no XNU patches of its own yet; every general patch lives in the arch,
+# SoC and OS series. Add one file per patch here, in application order, when the board
+# needs an XNU change.
