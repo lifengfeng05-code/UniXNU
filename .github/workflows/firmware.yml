@@ -23,10 +23,10 @@ on:
         options: ["DEBUG", "RELEASE"]
         default: "DEBUG"
       runner:
-        description: "Runner label"
+        description: "Runner label. Prefer macos-26: on the x64 image Homebrew has no bottle for llvm and compiles it for over an hour."
         type: choice
         options: ["macos-26", "macos-26-intel"]
-        default: "macos-26-intel"
+        default: "macos-26"
 
 permissions:
   contents: read
@@ -64,8 +64,9 @@ jobs:
 
       - name: tools
         run: |
-          # EDK II CLANGPDB needs llvm and lld on PATH; the kernel job does not, which is
-          # why they are installed here only.
+          # EDK II CLANGPDB needs clang, ld.lld and llvm-objcopy on PATH. The kernel job
+          # needs none of them. The arm64 image has bottles for all of these; the x64
+          # image does not and compiles llvm from source for well over an hour.
           brew install cmake llvm lld ninja pkgconf bison
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
