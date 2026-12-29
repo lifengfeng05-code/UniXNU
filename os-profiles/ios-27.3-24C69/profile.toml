@@ -40,6 +40,9 @@
 ["kernel"."prelink"]
 "tool" = "kits/XnuPrelink/emit_prelink.py"
 "kernel" = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+# sha256 of kernelcache.release.v53 from the 24C69 restore image, decoded by the ipsw step
+# (out/ipsw/24C69/kernelcache.decompressed); unixnu refuses a collection that differs.
+"kernelcache_sha256" = "3295a155360bc25d90ac2ce018e16553a5c9c1e4d2f55e4267f7390f5d2253a2"
 # The 24C69 App Store collection is an MH_FILESET with its symbol table removed, so the
 # prelink names come from the reference build of the same XNU source, and calls it cannot
 # map go to the reporting stub of fileset-unmapped-call.patch.
@@ -117,7 +120,7 @@ windows = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "
 
 # Anchors of the 24C69 kernel collection and of its root images.
 # Filled by `unixnu run-ios273-anchors` (or by hand from the run summary). Until
-# kernelcache_sha256 is set, prelink takes the kernelcache from the IPSW unverified.
+# kernelcache_sha256 is pinned above, so prelink verifies the collection it reads.
 [root]
 # os_volume_uuid       = ""   # APFS volume UUID of 141-81072-101.dmg.aea (OS)
 # os_image_sha256      = ""
