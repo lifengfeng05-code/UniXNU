@@ -129,10 +129,23 @@ jobs:
           ./unixnu build firmware --device ../device --os "$UNIXNU_OS" \
             --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee firmware.out
 
+      - name: build payload
+        run: |
+          cd unixnu
+          ./unixnu build payload --device ../device --os "$UNIXNU_OS" \
+            --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee payload.out
+
+      - name: pack the boot image
+        run: |
+          cd unixnu
+          ./unixnu bootimg --device ../device --os "$UNIXNU_OS" \
+            --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee bootimg.out
+
       - name: first failing step
         if: failure()
         run: |
-          for f in unixnu/out/*/*/logs/firmware*.log unixnu/out/*/*/logs/basetools.log; do
+          for f in unixnu/out/*/*/logs/firmware*.log unixnu/out/*/*/logs/basetools.log \
+                   unixnu/out/*/*/logs/payload*.log unixnu/out/*/*/logs/bootimg*.log; do
             if [ -f "$f" ]; then
               echo "### $f"
               tail -n 60 "$f" | sed 's/^/    /'
@@ -148,4 +161,8 @@ jobs:
           path: |
             unixnu/out/**/logs/*.log
             unixnu/firmware.out
+            unixnu/payload.out
+            unixnu/bootimg.out
+            unixnu/out/**/boot/*.img
+            unixnu/out/**/payload/*
             uefi/Build/pandoraPkg/**/FV/*.fd
