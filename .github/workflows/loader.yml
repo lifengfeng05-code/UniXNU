@@ -63,9 +63,19 @@ jobs:
           root="$RUNNER_TEMP/llvm-toolchain"
           if [ ! -x "$root/bin/clang" ]; then
             archive="$RUNNER_TEMP/llvm.tar.xz"
-            curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 1200 \
-              -o "$archive" \
-              "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-macOS-X64.tar.xz"
+            url="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-macOS-X64.tar.xz"
+            # The release CDN stalled twice today: one download died after 46 minutes. Each
+            # attempt resumes the archive instead of starting over, and the loop keeps going
+            # until the file is complete.
+            for attempt in 1 2 3 4 5; do
+              echo "download attempt $attempt"
+              if curl -fL --retry 2 --retry-all-errors --connect-timeout 20 --max-time 900 \
+                   -C - -o "$archive" "$url"; then
+                break
+              fi
+              sleep 5
+            done
+            [ -s "$archive" ] || { echo "::error::LLVM download failed"; exit 1; }
             mkdir -p "$root"
             tar -xJf "$archive" -C "$root" --strip-components=1
             rm -f "$archive"
@@ -107,8 +117,8 @@ jobs:
           cd device/tools/loader
           : > ../../../loader/logo.bin
           clang "${flags[@]}" -c start.S -o ../../../loader/start.o
-          clang "${flags[@]}" -DPAYLOAD="../../../loader/payload.bin" -c payload.S -o ../../../loader/payload.o
-          clang "${flags[@]}" -DLOGO="../../../loader/logo.bin" -c logo.S -o ../../../loader/logo.o
+          clang "${flags[@]}" -DPAYLOAD=\"../../../loader/payload.bin\" -c payload.S -o ../../../loader/payload.o
+          clang "${flags[@]}" -DLOGO=\"../../../loader/logo.bin\" -c logo.S -o ../../../loader/logo.o
           clang "${flags[@]}" -c loader.c -o ../../../loader/loader.o
           if llvm-readelf -r ../../../loader/loader.o | grep -q R_AARCH64_ABS; then
             echo "::error::absolute relocation in loader.c"; exit 1
