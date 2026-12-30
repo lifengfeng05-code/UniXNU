@@ -66,27 +66,43 @@ jobs:
           echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
 
-      - name: tools
+      # Separate steps on purpose: when one is slow the run page names it, and the download
+      # carries its own deadline instead of hanging the job without a word.
+      - name: tools - llvm
         run: |
           # EDK II CLANGPDB needs clang, ld.lld and llvm-objcopy. Homebrew has no bottle
           # for llvm on the x64 macOS 26 image and compiles it for over an hour, so the
           # official release build for macOS X64 is used instead.
           LLVM_VERSION=19.1.7
-          archive="$RUNNER_TEMP/llvm.tar.xz"
-          curl -fsSL -o "$archive" \
-            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-macOS-X64.tar.xz"
-          mkdir -p "$RUNNER_TEMP/llvm"
-          tar -xJf "$archive" -C "$RUNNER_TEMP/llvm" --strip-components=1
-          rm -f "$archive"
-          export PATH="$RUNNER_TEMP/llvm/bin:$PATH"
-          "$RUNNER_TEMP/llvm/bin/clang" --version
+          root="$RUNNER_TEMP/llvm-toolchain"
+          if [ -x "$root/bin/clang" ]; then
+            echo "toolchain already unpacked"
+          else
+            archive="$RUNNER_TEMP/llvm.tar.xz"
+            url="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-macOS-X64.tar.xz"
+            echo "downloading $url"
+            curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 1200 \
+              -w 'downloaded %{size_download} bytes in %{time_total}s\n' -o "$archive" "$url"
+            echo "extracting"
+            mkdir -p "$root"
+            tar -xJf "$archive" -C "$root" --strip-components=1
+            rm -f "$archive"
+          fi
+          "$root/bin/clang" --version
+          echo "$root/bin" >> "$GITHUB_PATH"
+
+      - name: tools - dtc
+        run: |
           brew install dtc
+          dtc --version
+
+      - name: tools - check
+        run: |
           ok=1
           for t in git make python3 dtc clang clang++ ld.lld llvm-objcopy llvm-ar; do
             command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
           done
           [ "$ok" = 1 ]
-          echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
 
       - name: checkout the shared UEFI tree
         run: |
