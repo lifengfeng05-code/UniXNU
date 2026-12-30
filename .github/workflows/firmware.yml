@@ -43,6 +43,10 @@ jobs:
   firmware:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
+    env:
+      # Every step passes the profile explicitly; without this the path steps expand an
+      # empty value and unixnu falls back to the device's default profile.
+      UNIXNU_OS: ${{ inputs.os }}
     steps:
       - name: checkout device
         uses: actions/checkout@v4
