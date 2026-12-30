@@ -341,7 +341,7 @@ evidence = [
 id = "packaging"
 status = "planned"
 components = ["XnuPrelink"]
-paths = ["board.toml", ".github/workflows/kernel.yml", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/README.md", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/pandora.dec"]
+paths = ["board.toml", ".github/workflows/kernel.yml", ".github/workflows/loader.yml", "tools/loader", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/README.md", "uefi-overlay/Platforms/Xiaomi/pandoraPkg/pandora.dec"]
 inputs = [
   "The kernel needs the original 24C69 kernel collection and the root images of the same build.",
 ]
