@@ -129,7 +129,9 @@ artwork-display-gamut = "sRGB"
 [adt.defaults.u32]
 sleep-disabled = 1
 vmm-present = 1
-kern.maxvnodes = 32768
+# Quoted: an unquoted dotted key becomes a nested table, and the ADT generator then tries
+# to pack that table as a u32.
+"kern.maxvnodes" = 32768
 
 [adt.chosen.u32]
 kernel-ctrr-to-be-enabled = 0
