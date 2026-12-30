@@ -4,7 +4,10 @@
 # not depend on a sheng-specific prelink closure. Storage and GPU switches come back one at
 # a time once this kernel exists.
 CONFIG_XNU_BUILD_ARCHIVES=y
-CONFIG_XNU_ARM64_16K_PAGES=y
+# 4 KiB CPU pages. The reference port on this phone states SM8850 (Oryon) has no 16 KiB
+# translation granule, and UniXNU's device records show a 16 KiB kernel stalling right after
+# SCTLR_EL1.M on the same core family. The prelink page size follows this switch.
+CONFIG_XNU_ARM64_16K_PAGES=n
 CONFIG_XNU_EXTRA_CFLAGS="-Os -Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding"
 CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 # Match the archives: build-corecrypto-14.py links a source corecrypto, so the bootstrap is

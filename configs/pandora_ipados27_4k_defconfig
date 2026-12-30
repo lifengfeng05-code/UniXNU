@@ -1,4 +1,7 @@
-# pandora defconfig for the iOS 27.3 (24C69) kernel, 4 KiB CPU pages.
+# pandora defconfig for the iOS 27.3 (24C69) kernel, explicit 4 KiB CPU pages.
+#
+# This is the same selection as configs/pandora_ipados27_defconfig; it stays as a named
+# profile so a build can ask for 4 KiB by name.
 #
 # The reference port on this same phone states the reason in its machine config: SM8850
 # (Oryon) has no 16 KiB translation granule, and UniXNU's own device records show a 16 KiB
