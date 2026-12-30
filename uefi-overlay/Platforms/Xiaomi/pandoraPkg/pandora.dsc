@@ -89,3 +89,12 @@
   # ACPI Tables
   #
   #pandora/AcpiTables.inf
+  #
+  # UEFI side of the boot chain: the application BDS runs, its DXE glue, the payload RAM
+  # disk and the loader that hands the kernel to XNU. The reference board declares the same
+  # four in its DSC and carries them in its DXE include.
+  #
+  UniXNUPkg/Application/UniXNU/UniXNU.inf
+  UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  DarwinBootPkg/Driver/DarwinBoot.inf

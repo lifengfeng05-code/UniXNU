@@ -49,3 +49,10 @@
   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
 
+  #
+  # Boot chain: payload RAM disk, DarwinBoot loader and the UniXNU DXE glue. Without
+  # these BDS finds no boot option and stops at "USB boot desired".
+  #
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  INF DarwinBootPkg/Driver/DarwinBoot.inf
+
