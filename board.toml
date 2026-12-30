@@ -90,6 +90,11 @@ panic_screen = true
 kernel_args = ["-v", "serial=3", "debug=0x14e", "kt_fixed_zones=120", "-no_slto_panic", "use_contiguous_hint=0", "offline-legacy-register=1", "offline-legacy-gop=1", "offline-legacy-unit-scale=2", "offline-legacy-pm=1", "offline-legacy-validate=1", "offline-legacy-transfer=1", "offline-legacy-phase=4", "offline-key-events=1", "aks=1", "aks-sls=3", "log=1", "smp=1", "armcpu-spi-ipi=1", "armcpu-self-ipi=1", "data-persist=2", "disable-watchdogd=1", "lite=1", "no-lc=1"]
 
 [payload.runtime]
+# Off for the first boot image. The runtime layer needs a Data seed, which runtime.prepare
+# only creates with root (or passwordless sudo), a data_seed_tool, the OS disk image pulled
+# out of the 13 GiB IPSW, and 215 GiB of sparse seed; and --init-data is refused unless the
+# same invocation also builds the kernel. Bring-up first reaches a log without Data.
+enabled = false
 tool = "scripts/build-boot-runtime.py"
 target = "ios27"
 build = "24C69"

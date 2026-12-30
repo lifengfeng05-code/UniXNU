@@ -359,7 +359,9 @@ findings = [
   "The firmware builds: run 52640288717 produced Build/pandoraPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd, 3145728 bytes, sha256 9df53ad9f9ecc549f67b0ca3e2d108cc73ac21e4bceea4ea9a218cb926bc2370, with FVMAIN at 99% and FVMAIN_COMPACT at 32%.",
   "The package is built from source modules only. The reference board's include lists named 197 lines of its signed Qualcomm binaries under Binaries/infiniti, which are neither present nor ours to ship, so they were removed.",
   "Homebrew has no llvm bottle for the x64 macOS 26 image and compiles it for over an hour; LLVM-19.1.7-macOS-X64.tar.xz from the LLVM release page brings clang, ld.lld and llvm-objcopy in about four minutes.",
-  "The payload refuses to invent the platform seed: with adt.unique_chip_id = required it stops unless --unique-chip-id HEX is passed, because the seed is deliberately kept out of every repository. The workflow takes it as an input.",
+  "The payload refuses to invent the platform seed: with adt.unique_chip_id = required it stops unless --unique-chip-id HEX is passed, because the seed is deliberately kept out of every repository. The workflow takes it as an input; the bring-up value is the public 00000001 that the reference port's package.sh also defaults to.",
+  "A first-install seed needs more than a flag: runtime.prepare only creates one as root (or with passwordless sudo), from a data_seed_tool, the OS disk image pulled out of the 13 GiB IPSW, and a 215 GiB sparse seed, and it refuses --init-data unless the same invocation builds the kernel. [payload.runtime] enabled = false therefore ships for the first image, which is the same state the annibale bring-up records.",
+  "The payload compiles dts/pandora.dts into device-tree/hardware.dtb under the work directory, not into the build/pandora/pandora.dtb that [bootimg] dtb names, so the boot image step passes --dtb explicitly.",
   "The payload carries kernel.macho and reads it from the same workspace, so the firmware job builds the kernel itself; it does not inherit the kernel job's output.",
 ]
 completion = [

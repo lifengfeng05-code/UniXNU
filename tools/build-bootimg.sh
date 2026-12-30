@@ -50,10 +50,12 @@ cd "$UNIXNU"
 ./unixnu tree  --device "$DEVICE" --os "$OS_NAME"
 
 ./unixnu build firmware --device "$DEVICE" --os "$OS_NAME" --uefi "$UEFI"
-./unixnu build kernel   --device "$DEVICE" --os "$OS_NAME"
-./unixnu build payload  --device "$DEVICE" --os "$OS_NAME" --uefi "$UEFI" \
-  --init-data --unique-chip-id "$SEED"
-./unixnu bootimg        --device "$DEVICE" --os "$OS_NAME" --uefi "$UEFI"
+# kernel and payload share one invocation; [payload.runtime] enabled = false keeps this a
+# first-boot image without a Data seed.
+./unixnu build kernel payload --device "$DEVICE" --os "$OS_NAME" --uefi "$UEFI" \
+  --unique-chip-id "$SEED"
+DTB="out/pandora/$OS_NAME/pandora_ipados27/device-tree/hardware.dtb"
+./unixnu bootimg --device "$DEVICE" --os "$OS_NAME" --uefi "$UEFI" --dtb "$DTB"
 
 IMAGE="out/pandora/$OS_NAME/pandora_ipados27/boot/boot.img"
 [ -f "$IMAGE" ] || { echo "boot.img was not produced at $IMAGE" >&2; exit 1; }

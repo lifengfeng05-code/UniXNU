@@ -133,26 +133,19 @@ jobs:
           ./unixnu build firmware --device ../device --os "$UNIXNU_OS" \
             --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee firmware.out
 
-      - name: build kernel
-        run: |
-          # The payload carries kernel.macho, so the kernel has to exist in this workspace
-          # as well; the firmware job does not inherit the kernel job's output.
-          cd unixnu
-          ./unixnu build kernel --device ../device --os "$UNIXNU_OS" 2>&1 | tee kernel.out
-
-      - name: build payload
+      - name: build kernel and payload
         run: |
           if [ -z "$INPUT_SEED" ]; then
             echo "::error::pass unique_chip_id: unixnu refuses to invent the platform seed"
             exit 1
           fi
           cd unixnu
-          # No Data seed exists yet, so this is a first installation: --init-data creates
-          # the seed. A later run that must keep the same installation has to reuse the
-          # produced payload directory instead, because a missing cache never regenerates
-          # Data on its own.
-          ./unixnu build payload --device ../device --os "$UNIXNU_OS" \
-            --uefi "$GITHUB_WORKSPACE/uefi" --init-data \
+          # kernel and payload share one invocation: the payload carries kernel.macho from
+          # this workspace, and runtime.prepare refuses --init-data unless the same run
+          # builds the kernel. [payload.runtime] enabled = false for the first image, so no
+          # Data seed is created here.
+          ./unixnu build kernel payload --device ../device --os "$UNIXNU_OS" \
+            --uefi "$GITHUB_WORKSPACE/uefi" \
             --unique-chip-id "$INPUT_SEED" 2>&1 | tee payload.out
         env:
           INPUT_SEED: ${{ inputs.unique_chip_id }}
@@ -160,8 +153,13 @@ jobs:
       - name: pack the boot image
         run: |
           cd unixnu
+          # payload compiles dts/pandora.dts to device-tree/hardware.dtb under the work
+          # directory; the board's [bootimg] dtb names a firmware device tree this board
+          # does not build, so the path is passed explicitly.
+          DTB="out/pandora/$UNIXNU_OS/pandora_ipados27/device-tree/hardware.dtb"
+          [ -f "$DTB" ] || { echo "::error::payload did not produce $DTB"; exit 1; }
           ./unixnu bootimg --device ../device --os "$UNIXNU_OS" \
-            --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee bootimg.out
+            --uefi "$GITHUB_WORKSPACE/uefi" --dtb "$DTB" 2>&1 | tee bootimg.out
 
       - name: first failing step
         if: failure()
