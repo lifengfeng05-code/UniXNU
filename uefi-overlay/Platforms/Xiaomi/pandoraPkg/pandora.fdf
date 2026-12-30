@@ -84,7 +84,10 @@ READ_LOCK_STATUS   = TRUE
   !include Include/RAW.inc
 
   # RAM Manager
-  INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
+  # RamManagerDxe needs the RAM Partition Protocol, which the reference board got from the
+# signed Qualcomm binaries this package does not ship. On hardware it asserted with
+# "Failed to Locate RAM Partition Protocol" before BDS and halted the DEBUG build.
+#  INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
 
   # SmBios
   INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
