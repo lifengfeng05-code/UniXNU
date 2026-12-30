@@ -22,6 +22,10 @@ on:
         type: choice
         options: ["DEBUG", "RELEASE"]
         default: "DEBUG"
+      unique_chip_id:
+        description: "Device platform seed in hex for the first Data install (the seed is deliberately not stored in any repository)"
+        type: string
+        default: ""
       runner:
         description: "Runner label. Prefer macos-26: on the x64 image Homebrew has no bottle for llvm and compiles it for over an hour."
         type: choice
@@ -129,15 +133,29 @@ jobs:
           ./unixnu build firmware --device ../device --os "$UNIXNU_OS" \
             --uefi "$GITHUB_WORKSPACE/uefi" 2>&1 | tee firmware.out
 
+      - name: build kernel
+        run: |
+          # The payload carries kernel.macho, so the kernel has to exist in this workspace
+          # as well; the firmware job does not inherit the kernel job's output.
+          cd unixnu
+          ./unixnu build kernel --device ../device --os "$UNIXNU_OS" 2>&1 | tee kernel.out
+
       - name: build payload
         run: |
+          if [ -z "$INPUT_SEED" ]; then
+            echo "::error::pass unique_chip_id: unixnu refuses to invent the platform seed"
+            exit 1
+          fi
           cd unixnu
           # No Data seed exists yet, so this is a first installation: --init-data creates
           # the seed. A later run that must keep the same installation has to reuse the
           # produced payload directory instead, because a missing cache never regenerates
           # Data on its own.
           ./unixnu build payload --device ../device --os "$UNIXNU_OS" \
-            --uefi "$GITHUB_WORKSPACE/uefi" --init-data 2>&1 | tee payload.out
+            --uefi "$GITHUB_WORKSPACE/uefi" --init-data \
+            --unique-chip-id "$INPUT_SEED" 2>&1 | tee payload.out
+        env:
+          INPUT_SEED: ${{ inputs.unique_chip_id }}
 
       - name: pack the boot image
         run: |
@@ -165,6 +183,7 @@ jobs:
           path: |
             unixnu/out/**/logs/*.log
             unixnu/firmware.out
+            unixnu/kernel.out
             unixnu/payload.out
             unixnu/bootimg.out
             unixnu/out/**/boot/*.img

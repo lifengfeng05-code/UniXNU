@@ -356,17 +356,20 @@ findings = [
   "The token that drives this repository cannot create repositories or forks (the fork API answers 403), so pandoraPkg arrives as uefi-overlay/ in this repository and CI copies it over the shared UEFI checkout before building.",
   ".github/workflows/kernel.yml runs under bash -o pipefail, so a failing unixnu step fails the job instead of reporting tee's status.",
   "The macOS job waits on a ubuntu-latest preflight, and tools/retry-kernel-run.py re-queues runs that GitHub cancelled without a runner.",
+  "The firmware builds: run 52640288717 produced Build/pandoraPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd, 3145728 bytes, sha256 9df53ad9f9ecc549f67b0ca3e2d108cc73ac21e4bceea4ea9a218cb926bc2370, with FVMAIN at 99% and FVMAIN_COMPACT at 32%.",
+  "The package is built from source modules only. The reference board's include lists named 197 lines of its signed Qualcomm binaries under Binaries/infiniti, which are neither present nor ours to ship, so they were removed.",
+  "Homebrew has no llvm bottle for the x64 macOS 26 image and compiles it for over an hour; LLVM-19.1.7-macOS-X64.tar.xz from the LLVM release page brings clang, ld.lld and llvm-objcopy in about four minutes.",
+  "The payload refuses to invent the platform seed: with adt.unique_chip_id = required it stops unless --unique-chip-id HEX is passed, because the seed is deliberately kept out of every repository. The workflow takes it as an input.",
+  "The payload carries kernel.macho and reads it from the same workspace, so the firmware job builds the kernel itself; it does not inherit the kernel job's output.",
 ]
 completion = [
   "The workflow uploads a boot image that the device accepts.",
 ]
 limits = [
-  "The firmware builds: run 52640288717 produced Build/pandoraPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd, 3145728 bytes, sha256 9df53ad9f9ecc549f67b0ca3e2d108cc73ac21e4bceea4ea9a218cb926bc2370, with FVMAIN at 99% and FVMAIN_COMPACT at 32%.",
-  "The package is built from source modules only. The reference board's include lists named 197 lines of its signed Qualcomm binaries under Binaries/infiniti, which are neither present nor ours to ship, so they were removed.",
-  "Homebrew has no llvm bottle for the x64 macOS 26 image and compiles it for over an hour; LLVM-19.1.7-macOS-X64.tar.xz from the LLVM release page brings clang, ld.lld and llvm-objcopy in about four minutes.",
   "No boot image is produced yet. The firmware package inherits two values from the SM8850 reference and they are marked as unverified: PcdCPUCoresStackBase (0xC6E0D000) and the frame buffer size, which is still the reference panel. Both need pandora values before bring-up.",
+  "GitHub disabled Actions for the repository, so no workflow can be dispatched until it is re-enabled in the repository settings.",
 ]
-next_action = ["Run bootimg: pack the firmware volume, pandora.dtb and the payload into a boot image."]
+next_action = ["Re-enable Actions for the repository, then run the firmware job with unique_chip_id to produce boot.img."]
 evidence = [
   { kind = "source", reference = ".github/workflows/kernel.yml", result = "Kernel workflow with artifact upload of the kernel and every step log." },
 ]
