@@ -1,0 +1,148 @@
+name: loader
+
+# Builds the direct-boot image: the pandora-loader shim with our XNU kernel embedded in a
+# boot header v4 image, the way the reference pandora port boots (no UEFI, no DarwinBoot).
+#
+# Sources under tools/loader come from lifengfeng05-code/xiaomi17pro (MIT): shim/loader and
+# tools/mkadt_pandora.py plus its helpers. tools/loader/mkpayload.py and adt.py come from
+# dipa-studio/ios-sweet (MIT). tools/loader/LICENSE.xiaomi17pro records the terms.
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "OS profile name"
+        type: string
+        default: "ios-27.3-24C69"
+      cmdline:
+        description: "Kernel command line for the payload"
+        type: string
+        default: "debug=0xc serial=3 cpus=1 keepsyms=1 -enable_kprintf_spam -noprogress"
+      runner:
+        description: "Runner label"
+        type: choice
+        options: ["macos-26-intel", "macos-26"]
+        default: "macos-26-intel"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -o pipefail {0}
+
+jobs:
+  loader:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 300
+    env:
+      UNIXNU_OS: ${{ inputs.os }}
+      CMDLINE: ${{ inputs.cmdline }}
+    steps:
+      - name: checkout device
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: select Xcode
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            [ -n "$LATEST_26" ] && XCODE_DEV="$LATEST_26/Contents/Developer"
+          fi
+          [ -n "$XCODE_DEV" ] || { echo "::error::no usable Xcode"; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+
+      - name: tools - llvm
+        run: |
+          LLVM_VERSION=19.1.7
+          root="$RUNNER_TEMP/llvm-toolchain"
+          if [ ! -x "$root/bin/clang" ]; then
+            archive="$RUNNER_TEMP/llvm.tar.xz"
+            curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 1200 \
+              -o "$archive" \
+              "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-macOS-X64.tar.xz"
+            mkdir -p "$root"
+            tar -xJf "$archive" -C "$root" --strip-components=1
+            rm -f "$archive"
+          fi
+          "$root/bin/clang" --version
+          echo "$root/bin" >> "$GITHUB_PATH"
+
+      - name: checkout UniXNU
+        run: |
+          git clone --quiet --depth 1 https://github.com/UniXNU/UniXNU.git unixnu
+          git -C unixnu submodule update --init --depth 1 --recursive kits/XnuPrelink
+
+      - name: resolve and fetch
+        run: |
+          cd unixnu
+          ./unixnu defconfig pandora_ipados27_defconfig --device ../device --os "$UNIXNU_OS"
+          ./unixnu fetch --device ../device --os "$UNIXNU_OS"
+          ./unixnu tree --device ../device --os "$UNIXNU_OS"
+
+      - name: build kernel
+        run: |
+          cd unixnu
+          ./unixnu build kernel --device ../device --os "$UNIXNU_OS" 2>&1 | tee kernel.out
+
+      - name: assemble the loader image
+        run: |
+          set -euo pipefail
+          NATIVE=$(find unixnu/out -name 'mach.development.bcm2837.unstripped.noctf' | head -1)
+          [ -n "$NATIVE" ] || { echo "::error::native kernel not found"; exit 1; }
+          echo "kernel: $NATIVE ($(stat -f%z "$NATIVE") bytes)"
+
+          mkdir -p loader
+          python3 device/tools/loader/mkadt_pandora.py loader/phone.adt 2>&1 | tail -2
+          python3 device/tools/loader/mkpayload.py "$NATIVE" loader/phone.adt loader/payload.bin \
+            --cmdline "$CMDLINE" 2>&1 | tail -4
+
+          flags=(--target=aarch64-none-elf -O2 -ffreestanding -fno-builtin -nostdlib -fno-pic
+                 -fno-stack-protector -mgeneral-regs-only -mstrict-align -Wall -Wextra -Werror)
+          cd device/tools/loader
+          : > ../../../loader/logo.bin
+          clang "${flags[@]}" -c start.S -o ../../../loader/start.o
+          clang "${flags[@]}" -DPAYLOAD="../../../loader/payload.bin" -c payload.S -o ../../../loader/payload.o
+          clang "${flags[@]}" -DLOGO="../../../loader/logo.bin" -c logo.S -o ../../../loader/logo.o
+          clang "${flags[@]}" -c loader.c -o ../../../loader/loader.o
+          if llvm-readelf -r ../../../loader/loader.o | grep -q R_AARCH64_ABS; then
+            echo "::error::absolute relocation in loader.c"; exit 1
+          fi
+          ld.lld -T loader.ld --build-id=none ../../../loader/start.o ../../../loader/loader.o \
+            ../../../loader/logo.o ../../../loader/payload.o -o ../../../loader/loader.elf
+          llvm-objcopy -O binary ../../../loader/loader.elf ../../../loader/Image
+
+          cd "$GITHUB_WORKSPACE"
+          python3 - loader/Image loader/payload.bin <<'PY'
+          import struct, sys
+          image = open(sys.argv[1], 'rb').read()
+          payload = open(sys.argv[2], 'rb').read()
+          size = struct.unpack_from('<Q', image, 16)[0]
+          assert image[0x38:0x3c] == b'ARM\x64', 'no arm64 Image magic at 0x38'
+          assert size == len(image), (hex(size), hex(len(image)))
+          off = image.find(payload[:64])
+          assert off > 0 and off % 4096 == 0, 'payload not embedded'
+          print('Image %d bytes, payload at 0x%x (%d bytes)' % (len(image), off, len(payload)))
+          PY
+          python3 device/tools/loader/mkbootimg_v4.py loader/Image loader/loader-boot.img
+          python3 device/tools/loader/bootimg_info.py loader/loader-boot.img
+          shasum -a 256 loader/loader-boot.img
+
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loader-${{ inputs.os }}
+          if-no-files-found: warn
+          path: |
+            loader/loader-boot.img
+            loader/Image
+            loader/payload.bin
+            loader/phone.adt
+            unixnu/kernel.out
+            unixnu/out/**/logs/*.log
