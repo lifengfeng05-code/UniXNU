@@ -366,7 +366,9 @@ completion = [
   "The workflow uploads a boot image that the device accepts.",
 ]
 limits = [
-  "No boot image is produced yet. The firmware package inherits two values from the SM8850 reference and they are marked as unverified: PcdCPUCoresStackBase (0xC6E0D000) and the frame buffer size, which is still the reference panel. Both need pandora values before bring-up.",
+  "Two firmware values were inherited from the SM8850 reference and are now measured: the frame buffer is 1220x2656 (wm size on the device, density 520), and the ADT chip id is 0x294 from sys/devices/soc0/soc_id 660. PcdCPUCoresStackBase (0xC6E0D000) is still the reference value.",
+  "The device reports MemTotal 15446996 kB, a 16 GB unit, while dts/pandora.dts still carries a 0x80000000 placeholder window and payload.adt.owned_memory_size is 0x130000000. The window needs measuring from the UEFI memory map before it is widened.",
+  "No boot image is produced yet.",
   "GitHub disabled Actions for the repository, so no workflow can be dispatched until it is re-enabled in the repository settings.",
 ]
 next_action = ["Re-enable Actions for the repository, then run the firmware job with unique_chip_id to produce boot.img."]

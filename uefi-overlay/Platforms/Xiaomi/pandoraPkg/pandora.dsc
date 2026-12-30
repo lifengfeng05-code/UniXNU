@@ -63,10 +63,9 @@
   #
   # Simple Frame Buffer
   #
-  # Inherited from the SM8850 reference package until pandora's panel timing and
-  # resolution are established; the values below are that board's, not pandora's.
-  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth|1272
-  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2772
+  # Measured on the device: wm size reports Physical size 1220x2656 at density 520.
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth|1220
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2656
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferColorDepth|32
 
   #
