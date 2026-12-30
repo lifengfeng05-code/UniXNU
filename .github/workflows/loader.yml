@@ -109,6 +109,10 @@ jobs:
 
           mkdir -p loader
           python3 device/tools/loader/mkadt_pandora.py loader/phone.adt 2>&1 | tail -2
+          # A kernel that stops before serial_init prints nothing, and most such stops are a
+          # missing device tree property rather than bad code. Fail the build here instead of
+          # discovering it on the hardware.
+          python3 device/tools/loader/check-adt.py loader/phone.adt
           python3 device/tools/loader/mkpayload.py "$NATIVE" loader/phone.adt loader/payload.bin \
             --cmdline "$CMDLINE" 2>&1 | tail -4
 
