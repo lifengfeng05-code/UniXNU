@@ -1,8 +1,36 @@
-CONFIG_XNU_PANDORA_UFS_DIAG=y
-CONFIG_XNU_PANDORA_GPU_PROBE=y
-CONFIG_XNU_PANDORA_DPU_PROBE=y
-CONFIG_XNU_PANDORA_TOUCH_PROBE=y
-CONFIG_XNU_PANDORA_GPU_ADDR="0x3d00000"
-CONFIG_XNU_PANDORA_GMU_ADDR="0x3d6a000"
-CONFIG_XNU_PANDORA_SMMU_ADDR="0x3da0000"
-CONFIG_XNU_PANDORA_DISPLAY_CTRL_ADDR="0xae00000"
+# pandora defconfig for the iOS 27.3 (24C69) kernel, 4 KiB CPU pages.
+#
+# The reference port on this same phone states the reason in its machine config: SM8850
+# (Oryon) has no 16 KiB translation granule, and UniXNU's own device records show a 16 KiB
+# kernel stalling immediately after SCTLR_EL1.M on the same core family. Everything else
+# matches configs/pandora_ipados27_defconfig; only the granule differs.
+#
+# The prelink side has to follow: [kernel.prelink] extra_args needs --page-size 4096, and
+# the collection segment alignment is checked against it.
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_ARM64_16K_PAGES=n
+CONFIG_XNU_EXTRA_CFLAGS="-Os -Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding"
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
+# Match the archives: build-corecrypto-14.py links a source corecrypto, so the bootstrap is
+# the source one. With "prelinked" the collection path expects a __fips_hmacs section in the
+# native image, which emit_prelink needs to seal and this kernel does not carry.
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+# scripts/build-xnu-4k-baseline.sh refuses NATIVE_RAM_BLOCK unless XNU_SOURCE_STORAGE=1 or
+# XNU_NATIVE_AES=1: "NativeRamBlock requires the qualified original storage/AES prelink
+# closure". pandora has neither yet, so the RAM block device stays off until the AES or
+# source-storage closure is qualified for this board.
+CONFIG_XNU_NATIVE_RAM_BLOCK=n
+# bsd_init.o and IOUserClient.cpo call native_legacy_display_probe and
+# native_legacy_display_late_probe when this switch is on. Those two symbols come from
+# build-gop-legacy-display-27.py, which is left out until a 24C69 fixture exists, so the
+# link reported "Undefined symbols ... _native_legacy_display_probe". Off for now.
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
+# Adreno 740 binds SM8550; pandora carries an Adreno 840 with no component yet.
+CONFIG_XNU_NATIVE_ADRENO=n
+
+# package/PandoraPlatformStubs.c supplies the six board hooks ArmCpu expects. Force-load
+# its archive so the linker keeps the symbols even though nothing else references them yet.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/pandora-platform/libPandoraPlatform.a"
