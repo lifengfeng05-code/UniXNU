@@ -98,9 +98,9 @@ data_gib = 215
 skip_setup = true
 
 [payload."adt"]
-# Placeholder chip identity until the pandora bootchain pins it; the live device id is read
-# from the bootloader at bring-up.
-chip_id = "0"
+# Read from the phone over adb: /sys/devices/soc0/soc_id is 660 and /sys/devices/soc0/machine
+# is CANOE, so the ADT chip id is 0x294. The workbench model is 25098PN5AC, product pandora.
+chip_id = "0x294"
 owned_memory_size = "0x130000000"
 packed_data_ramdisk = true
 persistent_data = true
