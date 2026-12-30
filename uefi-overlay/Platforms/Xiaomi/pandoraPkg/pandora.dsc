@@ -84,6 +84,14 @@
   #
   ConfigurationMapLib|pandoraPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
+  #
+  # UniXNU application libraries: the shared helper the application and DarwinBoot link
+  # against, and the flattened device tree reader the DT platform driver exports. The
+  # reference board declares both in the same place.
+  #
+  UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+  FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
+
 [Components]
   #
   # ACPI Tables
