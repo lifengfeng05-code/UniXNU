@@ -7,11 +7,13 @@ requires_kernel_header = true
 #
 # UEFI FD Configs
 #
-# The base and size come from the SM8850 reference package, not from pandora: the FD sits
-# just below the UEFI stack. Replace them with pandora's own placement once the bootloader
-# log reports where it loads the image.
+# BootShim writes the payload mailbox at the hardcoded 0xA70FF000, described in BootShim.S as
+# "inside FD Reserved", and UniXNURamDiskDxe reads the same address. That only holds when the
+# volume sits at 0xA7100000, which is what the reference port uses; at 0xC6900000 the mailbox
+# lands in unrelated memory and the payload volume never appears (the menu then reports
+# "no entry found").
 [uefi_fd]
-base = 0xC6900000
+base = 0xA7100000
 size = 0x300000
 
 #

@@ -45,10 +45,10 @@
   #
   # UEFI Stack
   #
-  # Inherited from the SM8850 reference package, not measured on pandora: the value sits
-  # just below that board's UEFI FD and has to be re-derived from pandora's own UEFI
-  # memory map once the first firmware run reports it.
-  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0xC6E0D000
+  # The UEFI stack sits just above the volume, which now lives at 0xA7100000 for the payload
+  # mailbox contract. Both values follow the reference port's placement in the same DRAM
+  # window the device tree describes.
+  gArmPlatformTokenSpaceGuid.PcdCPUCoresStackBase|0xA760D000
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x40000
 
   #
