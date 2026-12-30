@@ -35,17 +35,10 @@
         #size-cells = <2>;
         ranges;
 
-        // GICv3: distributor 0x17000000, redistributors 0x17080000 (stride 0x40000),
-        // ITS 0x17040000.
-        gic: interrupt-controller@17000000 {
-            compatible = "arm,gic-v3";
-            unixnu,adt-name = "intc";
-            reg = <0 0x17000000 0 0x10000>, <0 0x17080000 0 0x400000>, <0 0x17040000 0 0x40000>;
-            #interrupt-cells = <4>;
-            #address-cells = <0>;
-            interrupt-controller;
-            redistributor-stride = <0 0x40000>;
-        };
+        // The GIC lives in soc/dts/sm8850.dtsi as soc_gic at /interrupt-controller@17000000
+        // and exports adt-name "intc". A second copy under /soc keeps a distinct node path,
+        // so dtc cannot merge them and the ADT generator rejects the duplicate name.
+        // Anything that needs the controller references &soc_gic.
 
         // UFS host controller and QMP PHY: addresses still to be confirmed against the
         // pandora device tree before the storage driver binds.
