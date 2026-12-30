@@ -91,15 +91,22 @@ jobs:
           "$root/bin/clang" --version
           echo "$root/bin" >> "$GITHUB_PATH"
 
-      - name: tools - dtc
+      - name: tools - host packages
         run: |
-          brew install dtc
+          # The macOS requirement table in docs/guide/requirements.md lists these beside
+          # LLVM: cmake and ninja for kernel references, unifdef for libdispatch headers,
+          # mtools for the payload volume, dtc for device tree properties.
+          brew install cmake ninja unifdef mtools dtc
+          cmake --version | head -1
+          ninja --version
+          unifdef -V 2>&1 | head -1 || true
+          mformat --version 2>&1 | head -1
           dtc --version
 
       - name: tools - check
         run: |
           ok=1
-          for t in git make python3 dtc clang clang++ ld.lld llvm-objcopy llvm-ar; do
+          for t in git make python3 dtc mformat mcopy cmake ninja unifdef clang clang++ ld.lld llvm-objcopy llvm-ar; do
             command -v "$t" >/dev/null || { echo "::error::missing tool: $t"; ok=0; }
           done
           [ "$ok" = 1 ]
