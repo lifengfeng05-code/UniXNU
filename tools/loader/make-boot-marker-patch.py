@@ -32,24 +32,40 @@ FB_STRIDE = 4880
 SQUARE = 16
 
 
+def add_immediate(register, value):
+    """Emit add instructions for value, because one add encodes at most 4095."""
+    out = []
+    remaining = value
+    while remaining > 4095:
+        out.append(f'\tadd\t{register}, {register}, #4095')
+        remaining -= 4095
+    if remaining:
+        out.append(f'\tadd\t{register}, {register}, #{remaining}')
+    return '\n'.join(out) + '\n' if out else ''
+
+
 def marker(color, column):
     """Assembly that fills one square, touching only x9-x12."""
-    return (
-        '\n'
-        '\t/* pandora boot marker: one square, drawn while the MMU is still off. */\n'
-        '\tmovz\tx9, #0x0000\n'
-        '\tmovk\tx9, #0xfc80, lsl #32\t\t// framebuffer physical address\n'
-        f'\tadd\tx9, x9, #{column * 4}\n'
-        f'\t{color}\n'
-        f'\tmov\tx11, #{SQUARE}\n'
-        '1:\tmov\tx12, #16\n'.replace('#16', f'#{SQUARE}')
-        + '2:\tstr\tw10, [x9], #4\n'
-        '\tsubs\tx12, x12, #1\n'
-        '\tb.ne\t2b\n'
-        f'\tadd\tx9, x9, #{FB_STRIDE - SQUARE * 4}\n'
-        '\tsubs\tx11, x11, #1\n'
-        '\tb.ne\t1b\n'
-    )
+    lines = [
+        '',
+        '\t/* pandora boot marker: one square, drawn while the MMU is still off. */',
+        '\tmovz\tx9, #0x0000',
+        '\tmovk\tx9, #0xfc80, lsl #32\t\t// framebuffer physical address',
+    ]
+    if column:
+        lines.append(add_immediate('x9', column * 4).rstrip('\n'))
+    lines += [
+        f'\t{color}',
+        f'\tmov\tx11, #{SQUARE}',
+        f'1:\tmov\tx12, #{SQUARE}',
+        '2:\tstr\tw10, [x9], #4',
+        '\tsubs\tx12, x12, #1',
+        '\tb.ne\t2b',
+        add_immediate('x9', FB_STRIDE - SQUARE * 4).rstrip('\n'),
+        '\tsubs\tx11, x11, #1',
+        '\tb.ne\t1b',
+    ]
+    return '\n'.join(line for line in lines if line != '') + '\n'
 
 
 MARKER_ENTRY = marker('mov\tw10, #-1', 0)         # white
