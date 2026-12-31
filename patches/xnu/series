@@ -5,4 +5,10 @@
 # is exactly what the first loader boots showed: the loader's log ends at "XNU jumping" and
 # the screen then stays unchanged. The node it reads, sweet-fbcon, comes from
 # tools/loader/mkadt_pandora.py, so both ends of the contract are in this repository.
+#
+# 0002-pandora-boot-markers.patch draws two squares while the MMU is still off, because the
+# console does not exist until serial_init() runs deep inside arm_init(). White means the
+# entry built its bootstrap page tables, green means execution reached the SCTLR_EL1 write
+# that turns the MMU on, so one boot says whether a stop is in the mapping or after it.
 0001-pandora-framebuffer-console.patch
+0002-pandora-boot-markers.patch

@@ -1,0 +1,45 @@
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -643,6 +643,20 @@
+  *	TPIDRRO_EL0 - CPU number
+  */
+ common_start:
++
++	/* pandora boot marker: one square, drawn while the MMU is still off. */
++	movz	x9, #0x0000
++	movk	x9, #0xfc80, lsl #32		// framebuffer physical address
++	add	x9, x9, #0
++	mov	w10, #-1
++	mov	x11, #16
++1:	mov	x12, #16
++2:	str	w10, [x9], #4
++	subs	x12, x12, #1
++	b.ne	2b
++	add	x9, x9, #4816
++	subs	x11, x11, #1
++	b.ne	1b
+ 
+ #if HAS_NEX_PG
+ 	mov x19, lr
+@@ -747,6 +761,20 @@
+ 	PAC_INIT_KEY_STATE tmp=x0, tmp2=x1
+ #endif /* HAS_APPLE_PAC */
+ 
++
++	/* pandora boot marker: one square, drawn while the MMU is still off. */
++	movz	x9, #0x0000
++	movk	x9, #0xfc80, lsl #32		// framebuffer physical address
++	add	x9, x9, #80
++	mov	w10, #0xff00
++	mov	x11, #16
++1:	mov	x12, #16
++2:	str	w10, [x9], #4
++	subs	x12, x12, #1
++	b.ne	2b
++	add	x9, x9, #4816
++	subs	x11, x11, #1
++	b.ne	1b
+ 	// Enable caches, MMU, ROP and JOP
+ 	MOV64   x0, SCTLR_EL1_DEFAULT
+ 	MSR_SCTLR_EL1_X0
