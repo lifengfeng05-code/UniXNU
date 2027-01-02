@@ -1,0 +1,469 @@
+From 9cbef28d742459107a931d92ac85d91677be0b6f Mon Sep 17 00:00:00 2001
+From: lifeng <lifeng@local>
+Date: Sat, 2 Jan 2027 09:54:49 +0800
+Subject: [PATCH 3/3] fix(a840): full Gen8 swizzle/UBWC/null/u8 descriptors,
+ Adreno 840 naming, scanout sync, clean debug dumps
+
+---
+ .../pm4_a740/a8xx/descriptors_a840.hpp        | 213 ++++++++++++++----
+ cpp/pm4-a740/src/descriptors_a740.cpp         |  49 ++--
+ cpp/pm4-a740/src/emitter.cpp                  |  28 ---
+ .../NativeAdrenoMetalV2.mm                    |  10 +-
+ 4 files changed, 205 insertions(+), 95 deletions(-)
+
+diff --git a/cpp/pm4-a740/include/pm4_a740/a8xx/descriptors_a840.hpp b/cpp/pm4-a740/include/pm4_a740/a8xx/descriptors_a840.hpp
+index cde1575..879007c 100644
+--- a/cpp/pm4-a740/include/pm4_a740/a8xx/descriptors_a840.hpp
++++ b/cpp/pm4-a740/include/pm4_a740/a8xx/descriptors_a840.hpp
+@@ -72,16 +72,49 @@ inline enum a3xx_msaa_samples map_a8xx_samples(uint32_t s) {
+     }
+ }
+ 
++inline enum a8xx_tex_swiz map_a6xx_to_a8xx_swiz(enum a6xx_tex_swiz s) {
++    switch (s) {
++        case A6XX_TEX_ZERO: return A8XX_SWIZ_ZERO;
++        case A6XX_TEX_ONE:  return A8XX_SWIZ_ONE;
++        case A6XX_TEX_X:    return A8XX_SWIZ_X;
++        case A6XX_TEX_Y:    return A8XX_SWIZ_Y;
++        case A6XX_TEX_Z:    return A8XX_SWIZ_Z;
++        case A6XX_TEX_W:    return A8XX_SWIZ_W;
++        default:            return A8XX_SWIZ_IDENTITY;
++    }
++}
++
++inline enum adreno_compare_func map_a8xx_compare(uint32_t fn) {
++    switch (fn) {
++        case NM_COMPARE_NEVER:         return FUNC_NEVER;
++        case NM_COMPARE_LESS:          return FUNC_LESS;
++        case NM_COMPARE_EQUAL:         return FUNC_EQUAL;
++        case NM_COMPARE_LESS_EQUAL:    return FUNC_LEQUAL;
++        case NM_COMPARE_GREATER:       return FUNC_GREATER;
++        case NM_COMPARE_NOT_EQUAL:     return FUNC_NOTEQUAL;
++        case NM_COMPARE_GREATER_EQUAL: return FUNC_GEQUAL;
++        default:                       return FUNC_ALWAYS;
++    }
++}
++
+ /* Pack a 64B (16 dword) A8XX_TEX_MEMOBJ buffer descriptor (DESC_BUFFER). */
+ inline NmEmitStatus pack_a840_buffer_descriptor(uint64_t gpu_va, uint64_t size_bytes,
+                                                 enum a6xx_format fmt, uint32_t elem_bytes,
+-                                                uint32_t out_dwords[16]) {
++                                                uint32_t out_dwords[16],
++                                                enum a3xx_color_swap swap = WZYX,
++                                                enum a6xx_tex_swiz swiz_x = A6XX_TEX_X,
++                                                enum a6xx_tex_swiz swiz_y = A6XX_TEX_Y,
++                                                enum a6xx_tex_swiz swiz_z = A6XX_TEX_Z,
++                                                enum a6xx_tex_swiz swiz_w = A6XX_TEX_W) {
+     if (!out_dwords || gpu_va == 0 || size_bytes == 0 || elem_bytes == 0) {
+         return NM_EMIT_ERR_INVALID_ARGUMENT;
+     }
+     std::memset(out_dwords, 0, 16u * sizeof(uint32_t));
+-    const uint64_t elems64 = (size_bytes + elem_bytes - 1u) / elem_bytes;
+-    const uint32_t num_elems = static_cast<uint32_t>(std::min<uint64_t>(elems64, 0xFFFFFFFFull));
++    const uint64_t elems64 = (elem_bytes == 2u && (gpu_va & 3ULL) == 0ULL)
++        ? (((size_bytes + 3ULL) / 4ULL) * 2ULL)
++        : ((size_bytes + elem_bytes - 1ULL) / elem_bytes);
++    const uint32_t num_elems = std::max<uint32_t>(
++        1u, static_cast<uint32_t>(std::min<uint64_t>(elems64, 0xFFFFFFFFull)));
+ 
+     out_dwords[0] = A8XX_TEX_MEMOBJ_0_INSTANCE_DESC_BASE_LO(static_cast<uint32_t>(gpu_va & 0xFFFFFFFFull));
+     out_dwords[1] = A8XX_TEX_MEMOBJ_1_INSTANCE_DESC_BASE_HI(static_cast<uint32_t>((gpu_va >> 32) & 0x1FFFFull)) |
+@@ -89,89 +122,171 @@ inline NmEmitStatus pack_a840_buffer_descriptor(uint64_t gpu_va, uint64_t size_b
+                     A8XX_TEX_MEMOBJ_1_STRUCTSIZETEXELS(1u);
+     out_dwords[2] = A8XX_TEX_MEMOBJ_2_NUM_ELEMENTS(num_elems);
+     out_dwords[3] = A8XX_TEX_MEMOBJ_3_FMT(fmt) |
++                    A8XX_TEX_MEMOBJ_3_SWAP(swap) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_X(map_a6xx_to_a8xx_swiz(swiz_x)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Y(map_a6xx_to_a8xx_swiz(swiz_y)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Z(map_a6xx_to_a8xx_swiz(swiz_z)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_W(map_a6xx_to_a8xx_swiz(swiz_w));
++    return NM_EMIT_OK;
++}
++
++/* Pack a 64B (16 dword) A8XX_TEX_MEMOBJ null descriptor (returns 0,0,0,0 safely). */
++inline NmEmitStatus pack_a840_null_texture_descriptor(uint32_t out_dwords[16]) {
++    if (!out_dwords) return NM_EMIT_ERR_INVALID_ARGUMENT;
++    std::memset(out_dwords, 0, 16u * sizeof(uint32_t));
++    out_dwords[1] = A8XX_TEX_MEMOBJ_1_TYPE(A6XX_TEX_BUFFER);
++    out_dwords[3] = A8XX_TEX_MEMOBJ_3_FMT(FMT6_8_8_8_8_UNORM) |
+                     A8XX_TEX_MEMOBJ_3_SWAP(WZYX) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_X(A8XX_SWIZ_X) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_Y(A8XX_SWIZ_Y) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_Z(A8XX_SWIZ_Z) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_W(A8XX_SWIZ_W);
++                    A8XX_TEX_MEMOBJ_3_SWIZ_X(A8XX_SWIZ_ZERO) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Y(A8XX_SWIZ_ZERO) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Z(A8XX_SWIZ_ZERO) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_W(A8XX_SWIZ_ZERO);
+     return NM_EMIT_OK;
+ }
+ 
+-/* Pack a 64B (16 dword) A8XX_TEX_MEMOBJ single-plane 2D/3D/Cube texture descriptor. */
+-inline NmEmitStatus pack_a840_texture_descriptor(const NmA740TextureDescParams &p,
+-                                                 enum a6xx_format fmt,
+-                                                 enum a3xx_color_swap swap,
+-                                                 bool srgb,
+-                                                 uint32_t out_dwords[16]) {
+-    if (!out_dwords || p.gpu_va == 0 || p.width == 0 || p.height == 0 || (p.gpu_va & 0x3Full) != 0) {
++/* Pack a 64B (16 dword) A8XX_TEX_MEMOBJ 1D/2D/3D/Cube/YCbCr texture descriptor. */
++inline NmEmitStatus pack_a840_texture_descriptor_full(
++    uint64_t pixel_va,
++    uint32_t width,
++    uint32_t height,
++    uint32_t depth,
++    uint32_t mips,
++    uint32_t stride_bytes,
++    uint32_t pitchalign_rel,
++    uint32_t array_pitch,
++    enum a6xx_tex_type hw_type,
++    enum a3xx_msaa_samples msaa,
++    enum a6xx_format fmt,
++    enum a3xx_color_swap eff_swap,
++    enum a6xx_tile_mode tile_mode,
++    bool srgb,
++    bool tile_all,
++    bool is_ubwc,
++    uint64_t ubwc_flag_va,
++    uint32_t ubwc_flag_pitch,
++    uint32_t ubwc_flag_array_pitch,
++    uint32_t ubwc_flag_logw,
++    uint32_t ubwc_flag_logh,
++    bool is_ycbcr_2plane,
++    uint64_t plane1_gpu_va,
++    uint32_t plane1_stride_bytes,
++    enum a6xx_tex_swiz swiz_x,
++    enum a6xx_tex_swiz swiz_y,
++    enum a6xx_tex_swiz swiz_z,
++    enum a6xx_tex_swiz swiz_w,
++    float min_lod_clamp,
++    uint32_t out_dwords[16]) {
++    if (!out_dwords || pixel_va == 0 || width == 0 || height == 0 || (pixel_va & 0x3Full) != 0) {
+         return NM_EMIT_ERR_INVALID_ARGUMENT;
+     }
+     std::memset(out_dwords, 0, 16u * sizeof(uint32_t));
+ 
+-    const uint32_t depth = p.depth_or_layers ? p.depth_or_layers : 1u;
+-    const uint32_t mips = p.mip_levels ? p.mip_levels : 1u;
+-    const bool is_ubwc = (p.layout == NM_LAYOUT_UBWC_4);
+-    const enum a6xx_tile_mode tile_mode =
+-        (p.layout == NM_LAYOUT_UBWC_4 || p.layout == NM_LAYOUT_TILED_6_3) ? TILE6_3 : TILE6_LINEAR;
+-
+-    out_dwords[0] = A8XX_TEX_MEMOBJ_0_BASE_LO(static_cast<uint32_t>(p.gpu_va & 0xFFFFFFFFull));
+-    out_dwords[1] = A8XX_TEX_MEMOBJ_1_BASE_HI(static_cast<uint32_t>((p.gpu_va >> 32) & 0x1FFFFull)) |
+-                    A8XX_TEX_MEMOBJ_1_TYPE(map_a8xx_tex_type(p.tex_type)) |
++    out_dwords[0] = A8XX_TEX_MEMOBJ_0_BASE_LO(static_cast<uint32_t>(pixel_va & 0xFFFFFFFFull));
++    out_dwords[1] = A8XX_TEX_MEMOBJ_1_BASE_HI(static_cast<uint32_t>((pixel_va >> 32) & 0x1FFFFull)) |
++                    A8XX_TEX_MEMOBJ_1_TYPE(hw_type) |
+                     A8XX_TEX_MEMOBJ_1_DEPTH(depth);
+-    out_dwords[2] = A8XX_TEX_MEMOBJ_2_WIDTH(p.width) |
+-                    A8XX_TEX_MEMOBJ_2_HEIGHT(p.height) |
+-                    A8XX_TEX_MEMOBJ_2_SAMPLES(map_a8xx_samples(p.sample_count));
++    out_dwords[2] = A8XX_TEX_MEMOBJ_2_WIDTH(width) |
++                    A8XX_TEX_MEMOBJ_2_HEIGHT(height) |
++                    A8XX_TEX_MEMOBJ_2_SAMPLES(msaa);
+     out_dwords[3] = A8XX_TEX_MEMOBJ_3_FMT(fmt) |
+-                    A8XX_TEX_MEMOBJ_3_SWAP(swap) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_X(A8XX_SWIZ_X) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_Y(A8XX_SWIZ_Y) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_Z(A8XX_SWIZ_Z) |
+-                    A8XX_TEX_MEMOBJ_3_SWIZ_W(A8XX_SWIZ_W);
++                    A8XX_TEX_MEMOBJ_3_SWAP(eff_swap) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_X(map_a6xx_to_a8xx_swiz(swiz_x)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Y(map_a6xx_to_a8xx_swiz(swiz_y)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_Z(map_a6xx_to_a8xx_swiz(swiz_z)) |
++                    A8XX_TEX_MEMOBJ_3_SWIZ_W(map_a6xx_to_a8xx_swiz(swiz_w));
+ 
+     uint32_t dw4 = A8XX_TEX_MEMOBJ_4_TILE_MODE(tile_mode);
+     if (srgb) dw4 |= A8XX_TEX_MEMOBJ_4_SRGB;
+-    if (is_ubwc && p.ubwc_flag_va != 0) {
++    if (tile_all) dw4 |= A8XX_TEX_MEMOBJ_4_TILE_ALL;
++    if (is_ycbcr_2plane) {
++        dw4 |= A8XX_TEX_MEMOBJ_4_BASE_U_LO(static_cast<uint32_t>(plane1_gpu_va & 0xFFFFFFFFull));
++        out_dwords[5] = A8XX_TEX_MEMOBJ_5_BASE_U_HI(static_cast<uint32_t>((plane1_gpu_va >> 32) & 0x1FFFFull));
++        out_dwords[9] = A8XX_TEX_MEMOBJ_9_UV_PITCH(plane1_stride_bytes);
++    } else if (is_ubwc && ubwc_flag_va != 0) {
+         dw4 |= A8XX_TEX_MEMOBJ_4_FLAG |
+-               A8XX_TEX_MEMOBJ_4_FLAG_LO(static_cast<uint32_t>(p.ubwc_flag_va & 0xFFFFFFFFull));
+-        out_dwords[5] = A8XX_TEX_MEMOBJ_5_FLAG_HI(static_cast<uint32_t>((p.ubwc_flag_va >> 32) & 0x1FFFFull)) |
+-                        A8XX_TEX_MEMOBJ_5_FLAG_BUFFER_PITCH(p.ubwc_flag_pitch);
+-        out_dwords[8] = A8XX_TEX_MEMOBJ_8_FLAG_ARRAY_PITCH(p.ubwc_flag_array_pitch);
++               A8XX_TEX_MEMOBJ_4_FLAG_LO(static_cast<uint32_t>(ubwc_flag_va & 0xFFFFFFFFull));
++        out_dwords[5] = A8XX_TEX_MEMOBJ_5_FLAG_HI(static_cast<uint32_t>((ubwc_flag_va >> 32) & 0x1FFFFull)) |
++                        A8XX_TEX_MEMOBJ_5_FLAG_BUFFER_PITCH(ubwc_flag_pitch);
++        out_dwords[8] = A8XX_TEX_MEMOBJ_8_FLAG_ARRAY_PITCH(ubwc_flag_array_pitch) |
++                        A8XX_TEX_MEMOBJ_8_FLAG_BUFFER_LOGW(ubwc_flag_logw) |
++                        A8XX_TEX_MEMOBJ_8_FLAG_BUFFER_LOGH(ubwc_flag_logh);
+     }
+     out_dwords[4] = dw4;
+ 
+-    out_dwords[6] = A8XX_TEX_MEMOBJ_6_TEX_LINE_OFFSET(p.stride_bytes << 3) |
+-                    A8XX_TEX_MEMOBJ_6_MIN_LINE_OFFSET(0u) |
+-                    A8XX_TEX_MEMOBJ_6_MIPLVLS(mips - 1u);
++    out_dwords[6] = A8XX_TEX_MEMOBJ_6_TEX_LINE_OFFSET(stride_bytes << 3) |
++                    A8XX_TEX_MEMOBJ_6_MIN_LINE_OFFSET(pitchalign_rel) |
++                    A8XX_TEX_MEMOBJ_6_MIPLVLS(mips > 0u ? (mips - 1u) : 0u);
+ 
+-    const uint32_t raw_array_pitch = p.array_pitch_bytes ? p.array_pitch_bytes : (p.height * p.stride_bytes);
+-    const uint32_t array_pitch = (raw_array_pitch + 0xFFFu) & ~0xFFFu;
+-    out_dwords[7] = A8XX_TEX_MEMOBJ_7_ARRAY_SLICE_OFFSET(array_pitch);
++    const uint32_t aligned_array_pitch = (array_pitch + 0xFFFu) & ~0xFFFu;
++    out_dwords[7] = A8XX_TEX_MEMOBJ_7_ARRAY_SLICE_OFFSET(aligned_array_pitch);
++    if (!is_ycbcr_2plane) {
++        const float clamped_lod = std::clamp(min_lod_clamp, 0.0f, 15.996f);
++        out_dwords[9] = A8XX_TEX_MEMOBJ_9_MIN_LOD_CLAMP(clamped_lod);
++    }
+     return NM_EMIT_OK;
+ }
+ 
++/* Convenience wrapper for direct callers/unit tests. */
++inline NmEmitStatus pack_a840_texture_descriptor(const NmA740TextureDescParams &p,
++                                                 enum a6xx_format fmt,
++                                                 enum a3xx_color_swap swap,
++                                                 bool srgb,
++                                                 uint32_t out_dwords[16]) {
++    const uint32_t depth = p.depth_or_layers ? p.depth_or_layers : 1u;
++    const uint32_t mips = p.mip_levels ? p.mip_levels : 1u;
++    const bool is_ubwc = (p.layout == NM_LAYOUT_UBWC_4);
++    const enum a6xx_tile_mode tile_mode =
++        (p.layout == NM_LAYOUT_UBWC_4 || p.layout == NM_LAYOUT_TILED_6_3) ? TILE6_3 : TILE6_LINEAR;
++    const uint32_t raw_array_pitch = p.array_pitch_bytes ? p.array_pitch_bytes : (p.height * p.stride_bytes);
++    return pack_a840_texture_descriptor_full(
++        p.gpu_va, p.width, p.height, depth, mips, p.stride_bytes, 0u, raw_array_pitch,
++        map_a8xx_tex_type(p.tex_type), map_a8xx_samples(p.sample_count),
++        fmt, (tile_mode != TILE6_LINEAR) ? WZYX : swap, tile_mode, srgb,
++        (p.layout == NM_LAYOUT_TILED_6_3), is_ubwc, p.ubwc_flag_va,
++        p.ubwc_flag_pitch, p.ubwc_flag_array_pitch, 0u, 0u,
++        false, 0u, 0u,
++        A6XX_TEX_X, A6XX_TEX_Y, A6XX_TEX_Z, A6XX_TEX_W, 0.0f, out_dwords);
++}
++
+ /* Pack a 16B (4 dword) A8XX_TEX_SAMP sampler descriptor (padded to 16 dwords for 64B bindless slot). */
+ inline NmEmitStatus pack_a840_sampler_descriptor(const NmA740SamplerDescParams &p,
+                                                  uint32_t out_dwords[16]) {
+     if (!out_dwords) return NM_EMIT_ERR_INVALID_ARGUMENT;
+     std::memset(out_dwords, 0, 16u * sizeof(uint32_t));
+ 
+-    uint32_t dw0 = A8XX_TEX_SAMP_0_XY_MAG(map_a8xx_filter(p.mag_filter)) |
+-                   A8XX_TEX_SAMP_0_XY_MIN(map_a8xx_filter(p.min_filter)) |
++    const enum a6xx_tex_aniso aniso = map_a8xx_aniso(p.max_anisotropy);
++    const bool use_aniso = (aniso != A6XX_TEX_ANISO_1);
++    const enum a6xx_tex_filter mag =
++        (p.mag_filter == NM_A740_FILTER_LINEAR)
++            ? (use_aniso ? A6XX_TEX_ANISO : A6XX_TEX_LINEAR)
++            : A6XX_TEX_NEAREST;
++    const enum a6xx_tex_filter min =
++        (p.min_filter == NM_A740_FILTER_LINEAR)
++            ? (use_aniso ? A6XX_TEX_ANISO : A6XX_TEX_LINEAR)
++            : A6XX_TEX_NEAREST;
++    const bool mip_none = (p.mip_filter == NM_A740_MIP_NONE);
++    const float lod_bias = std::clamp(p.lod_bias, -16.0f, 15.996f);
++
++    uint32_t dw0 = A8XX_TEX_SAMP_0_XY_MAG(mag) |
++                   A8XX_TEX_SAMP_0_XY_MIN(min) |
+                    A8XX_TEX_SAMP_0_WRAP_S(map_a8xx_clamp(p.addr_s)) |
+                    A8XX_TEX_SAMP_0_WRAP_T(map_a8xx_clamp(p.addr_t)) |
+                    A8XX_TEX_SAMP_0_WRAP_R(map_a8xx_clamp(p.addr_r)) |
+-                   A8XX_TEX_SAMP_0_LOD_BIAS(p.lod_bias) |
+-                   A8XX_TEX_SAMP_0_ANISO(map_a8xx_aniso(p.max_anisotropy));
++                   A8XX_TEX_SAMP_0_LOD_BIAS(lod_bias) |
++                   A8XX_TEX_SAMP_0_ANISO(aniso);
+     if (p.mip_filter == NM_A740_MIP_LINEAR) {
+         dw0 |= A8XX_TEX_SAMP_0_MIPFILTER_LINEAR_NEAR;
+-    } else if (p.mip_filter == NM_A740_MIP_NONE) {
++    } else if (mip_none) {
+         dw0 |= A8XX_TEX_SAMP_0_MIPMAPING_DIS;
+     }
+ 
+-    const float min_lod = std::clamp(p.lod_min_clamp, 0.0f, 15.99f);
+-    const float max_lod = std::clamp(p.lod_max_clamp, min_lod, 15.99f);
++    const float min_lod = std::clamp(p.lod_min_clamp, 0.0f, 15.996f);
++    const float max_lod = mip_none ? 0.0f : std::clamp(p.lod_max_clamp, min_lod, 15.996f);
+     uint32_t dw1 = A8XX_TEX_SAMP_1_MAX_LOD(max_lod) |
+                    A8XX_TEX_SAMP_1_MIN_LOD(min_lod);
++    if (p.compare_enable) {
++        dw1 |= A8XX_TEX_SAMP_1_COMPARE_FUNC(map_a8xx_compare(p.compare_func));
++    }
+     if (p.chroma_linear) dw1 |= A8XX_TEX_SAMP_1_CHROMA_LINEAR;
+     if (p.unnormalized_coords) dw1 |= A8XX_TEX_SAMP_1_UNNORM_COORDS;
+ 
+diff --git a/cpp/pm4-a740/src/descriptors_a740.cpp b/cpp/pm4-a740/src/descriptors_a740.cpp
+index 6098a8c..0865cfb 100644
+--- a/cpp/pm4-a740/src/descriptors_a740.cpp
++++ b/cpp/pm4-a740/src/descriptors_a740.cpp
+@@ -939,6 +939,9 @@ NmEmitStatus nm_a740_pack_buffer_u8_descriptor(uint64_t gpu_va, uint64_t size_by
+     if (!out_dwords || gpu_va == 0 || size_bytes == 0 || size_bytes > UINT32_MAX) {
+         return NM_EMIT_ERR_INVALID_ARGUMENT;
+     }
++    if (__builtin_expect(g_nm_descriptors_gen8.load(std::memory_order_relaxed) != 0, 0)) {
++        return nm::pm4::a840::pack_a840_buffer_descriptor(gpu_va, size_bytes, FMT6_8_UINT, 1u, out_dwords);
++    }
+     std::memset(out_dwords, 0, NM_A740_BINDLESS_DESC_BYTES);
+     // Match Mesa fd6_view.cc:601-618 for PIPE_FORMAT_R8_UINT buffer views (A6XX_TEX_BUFFER):
+     // elem_size = 1 byte, STARTOFFSETTEXELS = (gpu_va & 0x3F) (6 bits, supports any 1B alignment),
+@@ -1033,14 +1036,13 @@ NmEmitStatus nm_a740_pack_texture_descriptor_ex(const NmA740TextureDescParams *p
+     if (!map_tex_format(params->pixel_format, params->layout, hw_fmt, swap, srgb, is_ycbcr_2plane)) {
+         return NM_EMIT_FAIL(NM_EMIT_ERR_UNSUPPORTED_FEATURE);
+     }
+-    if (__builtin_expect(g_nm_descriptors_gen8.load(std::memory_order_relaxed) != 0, 0) && !is_ycbcr_2plane) {
+-        if (params->tex_type == NM_A740_TEX_BUFFER) {
+-            const uint32_t elem_size = tex_format_cpp(params->pixel_format);
+-            if (elem_size == 0u) return NM_EMIT_ERR_UNSUPPORTED_FEATURE;
+-            return nm::pm4::a840::pack_a840_buffer_descriptor(
+-                params->gpu_va, static_cast<uint64_t>(params->width) * elem_size, hw_fmt, elem_size, out_dwords);
+-        }
+-        return nm::pm4::a840::pack_a840_texture_descriptor(*params, hw_fmt, swap, srgb, out_dwords);
++    if (__builtin_expect(g_nm_descriptors_gen8.load(std::memory_order_relaxed) != 0, 0) &&
++        params->tex_type == NM_A740_TEX_BUFFER) {
++        const uint32_t elem_size = tex_format_cpp(params->pixel_format);
++        if (elem_size == 0u) return NM_EMIT_ERR_UNSUPPORTED_FEATURE;
++        return nm::pm4::a840::pack_a840_buffer_descriptor(
++            params->gpu_va, static_cast<uint64_t>(params->width) * elem_size, hw_fmt, elem_size,
++            out_dwords, swap, swiz_x, swiz_y, swiz_z, swiz_w);
+     }
+ 
+     // Typed texture buffer (MTLTextureTypeTextureBuffer): encode A6XX_TEX_BUFFER using
+@@ -1321,6 +1323,25 @@ NmEmitStatus nm_a740_pack_texture_descriptor_ex(const NmA740TextureDescParams *p
+                 ? eff_array_pitch_param
+                 : static_cast<uint32_t>(std::min<uint64_t>(default_array_pitch, 0xFFFFF000ULL))));
+ 
++    const bool is_depth_stencil_fmt =
++        (params->pixel_format == NM_FMT_DEPTH16_UNORM ||
++         params->pixel_format == NM_FMT_DEPTH32_FLOAT ||
++         params->pixel_format == NM_FMT_STENCIL8 ||
++         params->pixel_format == NM_FMT_DEPTH32_FLOAT_STENCIL8);
++    const bool tile_all = is_tiled63 ||
++        (is_ubwc && (is_depth_stencil_fmt || mips > 1u || explicit_ubwc ||
++                     params->tex_type == NM_A740_TEX_3D));
++    if (__builtin_expect(g_nm_descriptors_gen8.load(std::memory_order_relaxed) != 0, 0)) {
++        return nm::pm4::a840::pack_a840_texture_descriptor_full(
++            pixel_va, params->width, params->height, depth, mips,
++            params->stride_bytes, pitchalign_rel, array_pitch,
++            hw_type, msaa, hw_fmt, eff_swap, tile, srgb, tile_all,
++            is_ubwc, ubwc_flag_va, ubwc.flag_pitch, ubwc.flag_layer_size,
++            ubwc.flag_logw, ubwc.flag_logh,
++            is_ycbcr_2plane, params->plane1_gpu_va, params->plane1_stride_bytes,
++            swiz_x, swiz_y, swiz_z, swiz_w, min_lod_clamp, out_dwords);
++    }
++
+     std::memset(out_dwords, 0, NM_A740_BINDLESS_DESC_BYTES);
+ 
+     // Match golden `05_ycbcr_video__pid661__sub1.txt:2610-2645` and Mesa `fd6_view.cc:252-339`.
+@@ -1403,14 +1424,7 @@ NmEmitStatus nm_a740_pack_texture_descriptor_ex(const NmA740TextureDescParams *p
+     // Mesa fd6_layout.c:163-173 & fd6_view.cc:278-279:
+     // Set TILE_ALL on all TILE6_3 surfaces (so all mip levels and narrow surfaces stay TILE6_3
+     // matching nm_a740_compute_tiled63_mip_layout) and on all depth/stencil UBWC surfaces.
+-    const bool is_depth_stencil_fmt =
+-        (params->pixel_format == NM_FMT_DEPTH16_UNORM ||
+-         params->pixel_format == NM_FMT_DEPTH32_FLOAT ||
+-         params->pixel_format == NM_FMT_STENCIL8 ||
+-         params->pixel_format == NM_FMT_DEPTH32_FLOAT_STENCIL8);
+-    if (is_tiled63 ||
+-        (is_ubwc && (is_depth_stencil_fmt || mips > 1u || explicit_ubwc ||
+-                     params->tex_type == NM_A740_TEX_3D))) {
++    if (tile_all) {
+         out_dwords[3] |= A6XX_TEX_MEMOBJ_3_TILE_ALL;
+     }
+     out_dwords[4] = static_cast<uint32_t>(pixel_va & 0xFFFFFFFFULL);
+@@ -1443,6 +1457,9 @@ NmEmitStatus nm_a740_pack_null_texture_descriptor(uint32_t out_dwords[16]) {
+     if (!out_dwords) {
+         return NM_EMIT_ERR_INVALID_ARGUMENT;
+     }
++    if (__builtin_expect(g_nm_descriptors_gen8.load(std::memory_order_relaxed) != 0, 0)) {
++        return nm::pm4::a840::pack_a840_null_texture_descriptor(out_dwords);
++    }
+     std::memset(out_dwords, 0, NM_A740_BINDLESS_DESC_BYTES);
+     // Match Mesa Turnip tu_null_descriptor for A6xx/A7xx: legal FMT6_8_8_8_8_UNORM +
+     // TILE6_LINEAR + A6XX_TEX_BUFFER with WIDTH=0/HEIGHT=0/BASE=0 and all-ZERO swizzle
+diff --git a/cpp/pm4-a740/src/emitter.cpp b/cpp/pm4-a740/src/emitter.cpp
+index 225bcb0..5f0913a 100644
+--- a/cpp/pm4-a740/src/emitter.cpp
++++ b/cpp/pm4-a740/src/emitter.cpp
+@@ -11161,18 +11161,6 @@ static NmEmitStatus emit_command_batch_core(const NmCommandBatchHeader &hdr,
+     }
+     st = writer.finish(out);
+     if (st == NM_EMIT_OK) {
+-        if (const char *de = std::getenv("NM_DUMP_SMOKE_IB"); de && de[0] == '1') {
+-            const uint32_t *wptr = (direct_ring && writer.is_direct_ring_active())
+-                ? reinterpret_cast<const uint32_t *>(direct_ring->ring_cpu_ptr) : out.words.data();
+-            const uint32_t wcnt = (direct_ring && writer.is_direct_ring_active())
+-                ? writer.direct_word_count() : static_cast<uint32_t>(out.words.size());
+-            std::fprintf(stderr, "NM_IB1_DUMP (%u words):", wcnt);
+-            for (uint32_t i = 0; i < wcnt && i < 512u; ++i) {
+-                std::fprintf(stderr, "%s%08x", (i % 8 == 0) ? "\n  " : " ", wptr[i]);
+-            }
+-            std::fprintf(stderr, "\n");
+-            std::fflush(stderr);
+-        }
+         if (direct_ring && writer.is_direct_ring_active()) {
+             const uint32_t dw = writer.direct_word_count();
+             if (out.segments.size() == 1u && dw > 0u && dw == out.segments[0].word_count) {
+@@ -11939,14 +11927,6 @@ NmEmitStatus nm_pm4_a740_compile_pso_draw_state(
+             return NM_EMIT_ERR_OUT_OF_CAPACITY;
+         }
+         std::memcpy(out_words, batch.words.data(), static_cast<size_t>(cnt) * sizeof(uint32_t));
+-        if (const char *de = std::getenv("NM_DUMP_SMOKE_IB"); de && de[0] == '1') {
+-            std::fprintf(stderr, "NM_SDS_DUMP (%u words):", cnt);
+-            for (uint32_t i = 0; i < cnt; ++i) {
+-                std::fprintf(stderr, "%s%08x", (i % 8 == 0) ? "\n  " : " ", out_words[i]);
+-            }
+-            std::fprintf(stderr, "\n");
+-            std::fflush(stderr);
+-        }
+         *out_word_count = cnt;
+         return NM_EMIT_OK;
+ #if defined(__EXCEPTIONS) && __EXCEPTIONS
+@@ -11994,14 +11974,6 @@ NmEmitStatus nm_pm4_a740_compile_pso_draw_state_binning(
+             return NM_EMIT_ERR_OUT_OF_CAPACITY;
+         }
+         std::memcpy(out_words, batch.words.data(), static_cast<size_t>(cnt) * sizeof(uint32_t));
+-        if (const char *de = std::getenv("NM_DUMP_SMOKE_IB"); de && de[0] == '1') {
+-            std::fprintf(stderr, "NM_SDS_DUMP (%u words):", cnt);
+-            for (uint32_t i = 0; i < cnt; ++i) {
+-                std::fprintf(stderr, "%s%08x", (i % 8 == 0) ? "\n  " : " ", out_words[i]);
+-            }
+-            std::fprintf(stderr, "\n");
+-            std::fflush(stderr);
+-        }
+         *out_word_count = cnt;
+         return NM_EMIT_OK;
+ #if defined(__EXCEPTIONS) && __EXCEPTIONS
+diff --git a/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm b/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
+index 0f58c19..605d2b0 100644
+--- a/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
++++ b/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
+@@ -30516,10 +30516,14 @@ static BOOL nm_v2_cb_desc_arena_slice_fast(
+             const char *e = getenv("NATIVE_METAL_LOG_ALL_SUBMITS");
+             return e && e[0] != '\0' && e[0] != '0';
+         }();
+-        static const bool sSyncSubmit = []() {
++        static const int sSyncSubmitEnv = []() {
+             const char *e = getenv("NATIVE_METAL_SYNC_SUBMIT");
+-            return e && e[0] != '\0' && e[0] != '0';
++            if (!e || e[0] == '\0') return -1;
++            return (e[0] != '0') ? 1 : 0;
+         }();
++        const bool isGen8ScanoutFrame = (st && st->_devInfo.chip_id == NM_ADRENO840_CHIP_ID &&
++                                         _diagLastRpW >= 600u && _diagLastRpH >= 1000u);
++        const bool sSyncSubmit = (sSyncSubmitEnv >= 0) ? (sSyncSubmitEnv != 0) : isGen8ScanoutFrame;
+         static const double sSlowSubmitMs = []() {
+             const char *e = getenv("NATIVE_METAL_LOG_SLOW_SUBMIT_MS");
+             return (e && e[0] != '\0') ? strtod(e, nullptr) : 0.0;
+@@ -44486,6 +44490,7 @@ static inline Class nm_v2_device_superclass(void) {
+ 
+ - (NSString *)name {
+     NMV2DeviceState *st = nm_v2_state(self);
++    if (st && st->_devInfo.chip_id == NM_ADRENO840_CHIP_ID) return @"Qualcomm Adreno 840 (NativeMetal V2)";
+     return (st && st->_devInfo.chip_id == NM_ADRENO750_CHIP_ID)
+         ? @"Qualcomm Adreno 750 (NativeMetal V2)"
+         : @"Qualcomm Adreno 740 (NativeMetal V2)";
+@@ -44534,6 +44539,7 @@ static inline Class nm_v2_device_superclass(void) {
+ - (uint64_t)featureProfile { return 10002; }
+ - (NSString *)productName {
+     NMV2DeviceState *st = nm_v2_state(self);
++    if (st && st->_devInfo.chip_id == NM_ADRENO840_CHIP_ID) return @"Qualcomm Adreno 840";
+     return (st && st->_devInfo.chip_id == NM_ADRENO750_CHIP_ID)
+         ? @"Qualcomm Adreno 750"
+         : @"Qualcomm Adreno 740";
+-- 
+2.43.0
+

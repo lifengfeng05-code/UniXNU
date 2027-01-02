@@ -17,7 +17,7 @@ UniXNU has no iOS 27 profile of its own.
 | CPU / timer | ⬜ Not ported | 6 performance + 2 prime Oryon cores described in `dts/pandora.dts` |
 | Storage (UFS) | ⬜ Not ported | `ShengUfs` binds SM8550; a pandora UFS driver is required |
 | Display | ⬜ Not ported | legacy display path linked; DPU addresses unverified |
-| GPU (Adreno 840) | ⬜ Not ported | no Adreno840 component in the UniXNU catalog |
+| GPU (Adreno 840) | ✅ Bringup verified | Standalone `NativeMetal V2` (`0x44050a31`, Gen8 `ir3` + PM4, zero Vulkan/Turnip) verified on Xiaomi 17 Pro iOS 27.3 desktop (`reports/pandora-nativemetal-a840.md`) |
 | Input | ⬜ Not ported | keyboard/buttons through `ShengHidInput`, pandora touch driver missing |
 | Network | ⬜ Not ported | Wi-Fi/BT companion components not selected |
 
@@ -34,6 +34,9 @@ first goal: a `kernel.macho` built from the pinned XNU source with the 24C69 col
 | `os-profiles/ios-27.3-24C69/` | OS profile for build 24C69 |
 | `dts/pandora.dts` | board hardware description |
 | `patches/xnu/series` | device patch series (empty until pandora patches exist) |
+| `patches/nativemetal-a840/` | Adreno 840v2 (Gen8) NativeMetal V2 patch series, A8XX XML headers, and iOS 16.5 SDK compat header |
+| `scripts/pandora-nativemetal-a840/` | RAM-only experimental payload packer and on-device AGX ABI / Metal pixel & compute probes |
+| `reports/pandora-nativemetal-a840.md` | Real-hardware Adreno 840v2 NativeMetal V2 bringup report |
 | `.github/workflows/kernel.yml` | kernel-only CI |
 
 ## Build

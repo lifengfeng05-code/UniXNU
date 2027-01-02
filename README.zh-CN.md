@@ -16,7 +16,7 @@ OS 配置放在本仓库的 `os-profiles/ios-27.3-24C69/profile.toml`，因为 U
 | CPU / 定时器 | ⬜ 未移植 | `dts/pandora.dts` 描述 6 性能核 + 2 超级核 |
 | 存储（UFS） | ⬜ 未移植 | `ShengUfs` 绑定 SM8550，需要 pandora 的 UFS 驱动 |
 | 显示 | ⬜ 未移植 | 已链接旧式显示通路，DPU 地址未核实 |
-| GPU（Adreno 840） | ⬜ 未移植 | UniXNU 组件目录中没有 Adreno840 |
+| GPU（Adreno 840） | ✅ 真机跑通 | 独立原生 `NativeMetal V2`（`0x44050a31`，Gen8 `ir3` + PM4，零 Vulkan/Turnip）已在小米 17 Pro iOS 27.3 真机点亮完整桌面（详见 `reports/pandora-nativemetal-a840.md`） |
 | 输入 | ⬜ 未移植 | 按键走 `ShengHidInput`，缺少 pandora 触摸驱动 |
 | 网络 | ⬜ 未移植 | Wi-Fi / 蓝牙组件未选择 |
 
@@ -33,6 +33,9 @@ OS 配置放在本仓库的 `os-profiles/ios-27.3-24C69/profile.toml`，因为 U
 | `os-profiles/ios-27.3-24C69/` | 24C69 的 OS 配置 |
 | `dts/pandora.dts` | 板级硬件描述 |
 | `patches/xnu/series` | 设备补丁序列（pandora 补丁写出前为空） |
+| `patches/nativemetal-a840/` | Adreno 840v2（Gen8）NativeMetal V2 补丁序列、A8XX 描述符头文件与 iOS 16.5 SDK 兼容头 |
+| `scripts/pandora-nativemetal-a840/` | 纯内存实验载荷打包脚本与真机 AGX ABI / Metal 像素与计算探针 |
+| `reports/pandora-nativemetal-a840.md` | 小米 17 Pro Adreno 840v2 NativeMetal V2 真机点亮报告 |
 | `.github/workflows/kernel.yml` | 仅构建内核的 CI |
 
 ## 构建

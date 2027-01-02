@@ -1,0 +1,124 @@
+# Exact A7XX vs A8XX Bitfield Spec for Class-B Registers
+
+
+[reg32] VSC_BIN_SIZE offset=0x0c02 variants=A6XX-A7XX type=None
+    BINW                             pos=None low=0 high=7 type=uint var=None
+    BINH                             pos=None low=8 high=16 type=uint var=None
+
+[reg32] VSC_BIN_SIZE offset=0x0c02 variants=A8XX type=a8xx_bin_size
+
+[reg32] GRAS_SU_CNTL offset=0x8090 variants=A6XX-A7XX type=a6xx_gras_su_cntl
+    RENDERTARGETINDEXINCR            pos=18 low=None high=None type=boolean var=None
+    VIEWPORTINDEXINCR                pos=19 low=None high=None type=boolean var=None
+    UNK20                            pos=None low=20 high=22 type=None var=None
+
+[reg32] GRAS_SU_CNTL offset=0x8209 variants=A8XX- type=a6xx_gras_su_cntl
+
+[reg32] GRAS_SC_CNTL offset=0x80a0 variants=A6XX-A7XX type=a6xx_gras_sc_cntl
+    CCUSINGLECACHELINESIZE           pos=None low=0 high=2 type=None var=A6XX-A7XX
+
+[reg32] GRAS_SC_CNTL offset=0x8230 variants=A8XX- type=a6xx_gras_sc_cntl
+
+[reg32] GRAS_SC_BIN_CNTL offset=0x80a1 variants=A6XX-A7XX type=a6xx_bin_cntl
+
+[reg32] GRAS_SC_BIN_CNTL offset=0x8231 variants=A8XX- type=a8xx_bin_cntl
+    CONS_VIS_IN_BINNING              pos=10 low=None high=None type=boolean var=None
+    FORCE_BI_DIR_LRZ_DISABLE         pos=14 low=None high=None type=boolean var=None
+    FORCE_LRZ_DIS                    pos=15 low=None high=None type=boolean var=None
+    BIN_VRS_DIS                      pos=27 low=None high=None type=boolean var=None
+
+[reg32] RB_CNTL offset=0x8800 variants=A6XX-A7XX type=a6xx_bin_cntl
+
+[reg32] RB_CNTL offset=0x8800 variants=A8XX- type=a8xx_bin_cntl
+
+[reg32] RB_VIEWPORT_ZCLAMP_MIN offset=0x88c0 variants=A6XX-A7XX type=float
+
+[reg32] RB_VIEWPORT_ZCLAMP_MAX offset=0x88c1 variants=A6XX-A7XX type=float
+
+[array] RB_VIEWPORT_ZCLAMP_MIN offset=0x88b0 variants=A8XX- type=None
+
+[array] RB_VIEWPORT_ZCLAMP_MAX offset=0x88c0 variants=A8XX- type=None
+
+[reg32] RB_RESOLVE_CNTL_3 offset=0x88d3 variants=A6XX-A7XX type=None
+    BINW                             pos=None low=0 high=5 type=uint var=None
+    BINH                             pos=None low=8 high=14 type=uint var=None
+
+[reg32] RB_RESOLVE_CNTL_3 offset=0x88d3 variants=A8XX- type=a8xx_bin_size
+
+[reg32] RB_CCU_CACHE_CNTL offset=0x88e5 variants=A7XX type=None
+    DEPTH_OFFSET_HI                  pos=0 low=None high=None type=hex var=None
+    COLOR_OFFSET_HI                  pos=2 low=None high=None type=hex var=None
+    DEPTH_CACHE_SIZE                 pos=None low=10 high=11 type=a6xx_ccu_cache_size var=None
+    DEPTH_OFFSET                     pos=None low=12 high=20 type=hex var=None
+    COLOR_CACHE_SIZE                 pos=None low=21 high=22 type=a6xx_ccu_cache_size var=None
+    COLOR_OFFSET                     pos=None low=23 high=31 type=hex var=None
+
+[reg32] RB_CCU_CACHE_CNTL offset=0x88e5 variants=A8XX- type=None
+    COLOR_OFFSET                     pos=None low=0 high=13 type=hex var=None
+    COLOR_CACHE_SIZE                 pos=None low=14 high=15 type=a6xx_ccu_cache_size var=None
+    DEPTH_OFFSET                     pos=None low=16 high=29 type=hex var=None
+    DEPTH_CACHE_SIZE                 pos=None low=30 high=31 type=a6xx_ccu_cache_size var=None
+
+[reg32] PC_MODE_CNTL offset=0x9804 variants=A6XX-A7XX type=None
+    COUNT1                           pos=None low=0 high=4 type=uint var=None
+    UNK5                             pos=5 low=None high=None type=boolean var=None
+    UNK6                             pos=6 low=None high=None type=boolean var=A6XX
+    UNK7                             pos=7 low=None high=None type=boolean var=None
+    COUNT2                           pos=None low=8 high=13 type=uint var=A7XX-
+
+[reg32] PC_MODE_CNTL offset=0x9b00 variants=A8XX type=None
+
+[reg32] SP_BLEND_CNTL offset=0xa989 variants=A6XX-A7XX type=a6xx_sp_blend_cntl
+
+[reg32] SP_BLEND_CNTL offset=0xa989 variants=A8XX- type=a6xx_sp_blend_cntl
+    ALPHA_TO_ONE                     pos=11 low=None high=None type=boolean var=A8XX-
+
+[reg32] SP_CS_HYSTERESIS offset=0xa9be variants=A6XX-A7XX type=a6xx_sp_xs_hysteresis
+
+[reg32] SP_CS_HYSTERESIS offset=0xa9be variants=A8XX- type=a8xx_sp_xs_hysteresis
+
+[reg32] TPL1_MODE_CNTL offset=0xb309 variants=A6XX-A7XX type=a6xx_tpl1_mode_cntl
+
+[reg32] TPL1_MODE_CNTL offset=0xb309 variants=A8XX- type=a6xx_tpl1_mode_cntl
+    CLAMP_DISABLE                    pos=12 low=None high=None type=boolean var=None
+
+[reg32] SP_PS_WAVE_CNTL offset=0xb980 variants=A6XX type=a6xx_sp_ps_wave_cntl
+
+[reg32] SP_PS_WAVE_CNTL offset=0xa9c6 variants=A7XX type=a6xx_sp_ps_wave_cntl
+
+[reg32] SP_PS_WAVE_CNTL offset=0xa9c6 variants=A8XX- type=None
+    VARYINGS                         pos=1 low=None high=None type=boolean var=None
+
+[reg32] SP_UPDATE_CNTL offset=0xbb08 variants=A6XX type=None
+    VS_STATE                         pos=0 low=None high=None type=boolean var=None
+    HS_STATE                         pos=1 low=None high=None type=boolean var=None
+    DS_STATE                         pos=2 low=None high=None type=boolean var=None
+    GS_STATE                         pos=3 low=None high=None type=boolean var=None
+    FS_STATE                         pos=4 low=None high=None type=boolean var=None
+    CS_STATE                         pos=5 low=None high=None type=boolean var=None
+    CS_UAV                           pos=6 low=None high=None type=boolean var=None
+    GFX_UAV                          pos=7 low=None high=None type=boolean var=None
+    CS_SHARED_CONST                  pos=19 low=None high=None type=boolean var=None
+    GFX_SHARED_CONST                 pos=8 low=None high=None type=boolean var=None
+    CS_BINDLESS                      pos=None low=9 high=13 type=hex var=None
+    GFX_BINDLESS                     pos=None low=14 high=18 type=hex var=None
+
+[reg32] SP_UPDATE_CNTL offset=0xab1f variants=A7XX type=None
+    VS_STATE                         pos=0 low=None high=None type=boolean var=None
+    HS_STATE                         pos=1 low=None high=None type=boolean var=None
+    DS_STATE                         pos=2 low=None high=None type=boolean var=None
+    GS_STATE                         pos=3 low=None high=None type=boolean var=None
+    FS_STATE                         pos=4 low=None high=None type=boolean var=None
+    CS_STATE                         pos=5 low=None high=None type=boolean var=None
+    CS_UAV                           pos=6 low=None high=None type=boolean var=None
+    GFX_UAV                          pos=7 low=None high=None type=boolean var=None
+    CS_BINDLESS                      pos=None low=9 high=16 type=hex var=None
+    GFX_BINDLESS                     pos=None low=17 high=24 type=hex var=None
+
+[reg32] SP_UPDATE_CNTL offset=0xab1f variants=A8XX type=None
+    VS_STATE                         pos=0 low=None high=None type=boolean var=None
+    HS_STATE                         pos=1 low=None high=None type=boolean var=None
+    DS_STATE                         pos=2 low=None high=None type=boolean var=None
+    GS_STATE                         pos=3 low=None high=None type=boolean var=None
+    FS_STATE                         pos=4 low=None high=None type=boolean var=None
+    CS_STATE                         pos=5 low=None high=None type=boolean var=None
