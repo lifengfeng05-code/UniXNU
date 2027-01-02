@@ -1,0 +1,25 @@
+From 2d7b05887c67bb4ca5e0b4e3116ba8bf91b7e3dc Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 21:20:52 +0800
+Subject: [PATCH 22/30] pandora: synchronize CPACR_EL1 with isb before
+ secondary CPU phystokv NEON use
+
+---
+ osfmk/arm64/start.s | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 93fd190..736a207 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -897,6 +897,7 @@ LEXT(loader_stub_slot)
+ 	// Enable NEON
+ 	mov		x0, #(CPACR_FPEN_ENABLE)
+ 	msr		CPACR_EL1, x0
++	isb		sy
+ #endif
+ 
+ 	// Clear thread pointer
+-- 
+2.43.0
+

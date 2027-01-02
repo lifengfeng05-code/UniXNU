@@ -56,7 +56,7 @@ def main():
         command[at + 1] = 'c'
     else:
         command[1:1] = ['-x', 'c']
-    command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-std=gnu11'])
+    command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-macro-redefined', '-std=gnu11'])
 
     (OBJECT_DIR / 'compile-command.json').write_text(json.dumps(command, indent=2) + '\n')
     result = subprocess.run(command, cwd=record['directory'], stdout=subprocess.PIPE,

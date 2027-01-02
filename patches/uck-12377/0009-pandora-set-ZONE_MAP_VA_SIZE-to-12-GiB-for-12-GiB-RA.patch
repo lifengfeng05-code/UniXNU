@@ -1,0 +1,27 @@
+From 22339fafa4f76dc9627605f89dec8754187b059e Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 17:31:17 +0800
+Subject: [PATCH 09/30] pandora: set ZONE_MAP_VA_SIZE to 12 GiB for 12 GiB RAM
+ KVA layout
+
+---
+ osfmk/kern/zalloc.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/osfmk/kern/zalloc.c b/osfmk/kern/zalloc.c
+index 9edf8c5..32deb91 100644
+--- a/osfmk/kern/zalloc.c
++++ b/osfmk/kern/zalloc.c
+@@ -172,7 +172,8 @@ ZONE_DEFINE_TYPE(percpu_u64_zone, "percpu.64", uint64_t,
+ #define ZONE_MAP_VA_SIZE        (128ULL << 30)
+ #else
+ #define ZONE_MAP_MAX            (8ULL << 30)
+-#define ZONE_MAP_VA_SIZE        (24ULL << 30)
++/* pandora: 12 GiB zone VA (not 24 GiB) so 12 GiB physical RAM + DATA/ramfs/GPU buffers fit cleanly in KVA. */
++#define ZONE_MAP_VA_SIZE        (12ULL << 30)
+ #endif
+ 
+ __enum_closed_decl(zm_len_t, uint16_t, {
+-- 
+2.43.0
+

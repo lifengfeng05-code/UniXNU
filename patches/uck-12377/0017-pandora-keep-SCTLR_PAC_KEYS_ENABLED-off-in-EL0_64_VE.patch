@@ -1,0 +1,32 @@
+From 37a69f036c98f260dc9c0233781069e58bbe31b7 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:06:19 +0800
+Subject: [PATCH 17/30] pandora: keep SCTLR_PAC_KEYS_ENABLED off in
+ EL0_64_VECTOR to match unsigned boot
+
+---
+ osfmk/arm64/locore.s | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/osfmk/arm64/locore.s b/osfmk/arm64/locore.s
+index 51ab98c..7d3ee56 100644
+--- a/osfmk/arm64/locore.s
++++ b/osfmk/arm64/locore.s
+@@ -907,11 +907,10 @@ el1_sp1_serror_vector_long:
+ 
+ .macro EL0_64_VECTOR guest_label
+ 	stp		x0, x1, [sp, #-16]!					// Save x0 and x1 to the exception stack
+-#if HAS_NATIVE_PAC
++#if HAS_NATIVE_PAC && 0
+ 	/*
+-	 * An arm64 (non-arm64e) thread runs with the PAC keys off at EL0, and
+-	 * SCTLR_EL1 controls EL1 as well. Turn them back on before the first
+-	 * pointer authentication below (LOAD_USER_PCB).
++	 * pandora/xnuloader boots with unsigned chained fixups and SCTLR_PAC_KEYS_ENABLED=0
++	 * (start.s); turning PAC keys on here triggers FPAC on unsigned upcb / __DATA_CONST ptrs.
+ 	 */
+ 	mrs		x0, SCTLR_EL1
+ 	tbnz	x0, #SCTLR_PACIA_ENABLED_SHIFT, Lel0_jop_keys_on_\@
+-- 
+2.43.0
+

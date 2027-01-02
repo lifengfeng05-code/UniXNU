@@ -1,0 +1,73 @@
+From 33b60a675840e96d52288f5c565a57e6f04968e8 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 22:52:52 +0800
+Subject: [PATCH 27/30] pandora: guard cs_blob_cleanup entitlements, map lowdma
+ WCOMB as Normal NC, and cap compressor pool at 8 GiB
+
+---
+ bsd/kern/ubc_subr.c      | 8 ++++++++
+ osfmk/arm/pmap/pmap.c    | 6 +++++-
+ osfmk/vm/vm_compressor.c | 4 ++++
+ 3 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
+index 8ae337d..950abc4 100644
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -3968,6 +3968,14 @@ cs_blob_cleanup(struct cs_blob *blob)
+ 		blob->csb_native4k_hashes_size = 0;
+ 		blob->csb_native4k_hash_count = 0;
+ 	}
++	/*
++	 * hakios: guard against non-kernel csb_entitlements pointer during vnode reclamation
++	 * so osobject_release() does not take a fatal data abort.
++	 */
++	if (blob->csb_entitlements != NULL &&
++	    ((uintptr_t)blob->csb_entitlements >> 40) != ((uintptr_t)VM_MIN_KERNEL_ADDRESS >> 40)) {
++		blob->csb_entitlements = NULL;
++	}
+ 	if (blob->csb_entitlements != NULL) {
+ 		amfi->OSEntitlements_invalidate(blob->csb_entitlements);
+ 		osobject_release(blob->csb_entitlements);
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+index e066cfc..9225b0e 100644
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -145,6 +145,10 @@ _Static_assert(ARM_PGBYTES == PMAP_ROOT_ALLOC_SIZE, "Unexpected L1 Size");
+ 
+ extern u_int32_t random(void); /* from <libkern/libkern.h> */
+ 
++/* hakios: physical RAM range outside kernel window mapped Normal non-cacheable for lowdma DMA */
++extern pmap_paddr_t hakios_normal_nc_lo, hakios_normal_nc_hi;
++pmap_paddr_t hakios_normal_nc_lo, hakios_normal_nc_hi;
++
+ static bool alloc_asid(pmap_t pmap);
+ static void free_asid(pmap_t pmap);
+ static void flush_mmu_tlb_region_asid_async(vm_offset_t va, size_t length, pmap_t pmap, bool last_level_only, bool strong);
+@@ -6079,7 +6083,7 @@ wimg_to_pte(unsigned int wimg, pmap_paddr_t pa)
+ 		pte |= ARM_PTE_NX | ARM_PTE_PNX;
+ 		break;
+ 	case VM_WIMG_WCOMB:
+-		if (is_dram_addr(pa)) {
++		if (is_dram_addr(pa) || (pa >= hakios_normal_nc_lo && pa < hakios_normal_nc_hi)) {
+ 			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
+ 		} else {
+ #if HAS_FEAT_XS
+diff --git a/osfmk/vm/vm_compressor.c b/osfmk/vm/vm_compressor.c
+index 228b629..15c17ab 100644
+--- a/osfmk/vm/vm_compressor.c
++++ b/osfmk/vm/vm_compressor.c
+@@ -867,6 +867,10 @@ vm_compressor_set_size(void)
+ 	if (vm_compression_limit == 0) {
+ 		compressor_pool_size = max_mem;
+ 	}
++	/* hakios: cap compressor pool at 8 GiB so kmem DATA ranges do not run out on 12 GiB RAM */
++	if (compressor_pool_size > (8ULL * 1024ULL * 1024ULL * 1024ULL)) {
++		compressor_pool_size = 8ULL * 1024ULL * 1024ULL * 1024ULL;
++	}
+ 
+ #if XNU_TARGET_OS_WATCH
+ 	compressor_pool_multiplier = 2;
+-- 
+2.43.0
+

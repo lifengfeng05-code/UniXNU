@@ -1,44 +1,73 @@
 diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 7e8b378..f6f002c 100644
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -643,6 +643,19 @@
-  *	TPIDRRO_EL0 - CPU number
-  */
- common_start:
-+	/* pandora boot marker: one square, drawn while the MMU is still off. */
-+	movz	x9, #0x0000
-+	movk	x9, #0xfc80, lsl #32		// framebuffer physical address
-+	mov	w10, #-1
-+	mov	x11, #16
-+1:	mov	x12, #16
-+2:	str	w10, [x9], #4
-+	subs	x12, x12, #1
-+	b.ne	2b
-+	add	x9, x9, #4095
-+	add	x9, x9, #721
-+	subs	x11, x11, #1
-+	b.ne	1b
- 
- #if HAS_NEX_PG
- 	mov x19, lr
-@@ -747,6 +760,20 @@
+@@ -768,16 +768,16 @@ common_start:
  	PAC_INIT_KEY_STATE tmp=x0, tmp2=x1
  #endif /* HAS_APPLE_PAC */
  
-+	/* pandora boot marker: one square, drawn while the MMU is still off. */
-+	movz	x9, #0x0000
-+	movk	x9, #0xfc80, lsl #32		// framebuffer physical address
-+	add	x9, x9, #80
-+	mov	w10, #0xff00
-+	mov	x11, #16
-+1:	mov	x12, #16
-+2:	str	w10, [x9], #4
-+	subs	x12, x12, #1
-+	b.ne	2b
-+	add	x9, x9, #4095
-+	add	x9, x9, #721
-+	subs	x11, x11, #1
-+	b.ne	1b
  	// Enable caches, MMU, ROP and JOP
- 	MOV64   x0, SCTLR_EL1_DEFAULT
+-	MOV64   x0, SCTLR_EL1_DEFAULT
++	MOV64   x0, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
  	MSR_SCTLR_EL1_X0
+ 	isb		sy
+ 
+ #if !VMAPPLE
+-	MOV64	x1, SCTLR_EL1_DEFAULT
++	MOV64	x1, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
+ 	cmp		x0, x1
+ 	bne		.
+ #endif /* !VMAPPLE */
+ 
+ #if (!CONFIG_KERNEL_INTEGRITY || (CONFIG_KERNEL_INTEGRITY && !defined(KERNEL_INTEGRITY_WT)))
+ 	/* Watchtower
+diff --git a/osfmk/arm64/sptm/pmap/pmap.c b/osfmk/arm64/sptm/pmap/pmap.c
+--- a/osfmk/arm64/sptm/pmap/pmap.c
++++ b/osfmk/arm64/sptm/pmap/pmap.c
+@@ -1405,7 +1405,7 @@ pmap_map_bd_with_options(
+ 
+ 	switch (options & PMAP_MAP_BD_MASK) {
+ 	case PMAP_MAP_BD_WCOMB:
+-		if (is_dram_addr(start)) {
++		if (is_dram_addr(start) || start >= gDramBase) {
+ 			mem_attr = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
+ 		} else {
+ #if HAS_FEAT_XS
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1265,7 +1265,20 @@ panic_with_options(
+ 		paniclog_append_noflush("Kernel panicked very early before serial init, spinning forever...\n");
+ 		panic_spin_forever();
+ 	}
+ 
++	/* pandora: print the first panic string directly to fbcon before Debugger()/paniclog_append can nest. */
++	if (CPUDEBUGGERCOUNT == 0) {
++		char rbuf[512];
++		va_list ap;
++		va_copy(ap, *panic_args);
++		vsnprintf(rbuf, sizeof(rbuf), panic_format_str, ap);
++		va_end(ap);
++		for (char *p = rbuf; *p; p++) {
++			PE_kputc(*p);
++		}
++		PE_kputc('\n');
++	}
++
+ 	/* optionally call sync, to reduce lost logs on restart, avoid on recursive panic. Unsafe due to unbounded sync() duration */
+ 	if ((panic_options_mask & DEBUGGER_OPTION_SYNC_ON_PANIC_UNSAFE) && (CPUDEBUGGERCOUNT == 0)) {
+ 		sync_internal();
+diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -218,7 +218,9 @@ check_for_panic_log(void)
+ 
+ 	/* Clear panic region */
+ 	CleanPoC_DcacheRegion_Force(gPanicBase, gPanicSize);
+-	bzero((void *)gPanicBase, gPanicSize);
++	for (volatile uint64_t *p = (volatile uint64_t *)gPanicBase; p < (volatile uint64_t *)(gPanicBase + gPanicSize); p++) {
++		*p = 0;
++	}
+ }
+ 
+ int

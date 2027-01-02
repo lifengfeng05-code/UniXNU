@@ -1,0 +1,29 @@
+From 26e6ec03a0e5317d396ea2b077657ee59afb58c4 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05@gmail.com>
+Date: Sat, 2 Jan 2027 10:11:57 +0800
+Subject: [PATCH 01/30] uck(xnu-12377): guard 4-arg __ptrauth in
+ OS_PTRAUTH_SIGNED_PTR_AUTH_NULL for upstream clang
+
+---
+ libkern/os/base.h | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libkern/os/base.h b/libkern/os/base.h
+index 243507d..7d9e47d 100644
+--- a/libkern/os/base.h
++++ b/libkern/os/base.h
+@@ -355,7 +355,11 @@ typedef void (^os_block_t)(void);
+ #if __has_feature(ptrauth_calls)
+ #include <ptrauth.h>
+ #define OS_PTRAUTH_SIGNED_PTR(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
++#if defined(__apple_build_version__)
+ #define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type), "authenticates-null-values")
++#else
++#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
++#endif
+ #define OS_PTRAUTH_DISCRIMINATOR(str) ptrauth_string_discriminator(str)
+ #define __ptrauth_only
+ #else //  __has_feature(ptrauth_calls)
+-- 
+2.43.0
+

@@ -1,7 +1,7 @@
 diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 --- a/pexpert/arm/pe_serial.c
 +++ b/pexpert/arm/pe_serial.c
-@@ -120,6 +120,260 @@
+@@ -120,6 +120,268 @@
  {
  	fns->next = gPESF;
  	gPESF = fns;
@@ -20,6 +20,8 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 + * clear so the newest line is easy to find.
 + */
 +#define FBCON_SCALE 2
++#define FBCON_TOP   160
++#define FBCON_LEFT  48
 +#define FBCON_FG    0xffffffffu
 +#define FBCON_BG    0xff000000u
 +
@@ -128,7 +130,10 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 +static void
 +fbcon_clear_row(uint32_t row)
 +{
-+	for (uint32_t y = row * 16 * FBCON_SCALE; y < (row + 1) * 16 * FBCON_SCALE; y++) {
++	uint32_t y_start = FBCON_TOP + row * 16 * FBCON_SCALE;
++	uint32_t y_end = y_start + 16 * FBCON_SCALE;
++	if (y_end > fbcon_height) y_end = fbcon_height;
++	for (uint32_t y = y_start; y < y_end; y++) {
 +		volatile uint32_t *line = fbcon_base + y * (fbcon_stride / 4);
 +
 +		for (uint32_t x = 0; x < fbcon_width; x++) {
@@ -149,12 +154,15 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 +static void
 +fbcon_init(void)
 +{
-+	fbcon_cols = fbcon_width / (8 * FBCON_SCALE);
-+	fbcon_rows = fbcon_height / (16 * FBCON_SCALE);
++	fbcon_cols = (fbcon_width - 2 * FBCON_LEFT) / (8 * FBCON_SCALE);
++	fbcon_rows = (fbcon_height - FBCON_TOP - 80) / (16 * FBCON_SCALE);
 +	fbcon_col = 0;
 +	fbcon_row = 0;
-+	for (uint32_t row = 0; row < fbcon_rows; row++) {
-+		fbcon_clear_row(row);
++	for (uint32_t y = 0; y < fbcon_height; y++) {
++		volatile uint32_t *line = fbcon_base + y * (fbcon_stride / 4);
++		for (uint32_t x = 0; x < fbcon_width; x++) {
++			line[x] = FBCON_BG;
++		}
 +	}
 +}
 +
@@ -182,8 +190,8 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 +		fbcon_newline();
 +	}
 +	const unsigned char *glyph = fbcon_font[c - 0x20];
-+	uint32_t x0 = fbcon_col * 8 * FBCON_SCALE;
-+	uint32_t y0 = fbcon_row * 16 * FBCON_SCALE;
++	uint32_t x0 = FBCON_LEFT + fbcon_col * 8 * FBCON_SCALE;
++	uint32_t y0 = FBCON_TOP + fbcon_row * 16 * FBCON_SCALE;
 +
 +	for (uint32_t gy = 0; gy < 16; gy++) {
 +		for (uint32_t sy = 0; sy < FBCON_SCALE; sy++) {
@@ -191,7 +199,7 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
 +			    fbcon_base + (y0 + gy * FBCON_SCALE + sy) * (fbcon_stride / 4) + x0;
 +
 +			for (uint32_t gx = 0; gx < 8; gx++) {
-+				uint32_t pixel = (glyph[gy] & (1u << gx)) ? FBCON_FG : FBCON_BG;
++				uint32_t pixel = (glyph[gy] & (0x80u >> gx)) ? FBCON_FG : FBCON_BG;
 +
 +				for (uint32_t sx = 0; sx < FBCON_SCALE; sx++) {
 +					line[gx * FBCON_SCALE + sx] = pixel;
@@ -262,12 +270,19 @@ diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
  }
  
  /**
-@@ -879,6 +1133,9 @@
+@@ -879,6 +1133,16 @@
  
  	struct pe_serial_functions *fns = gPESF;
  
 +	/* pandora: draw kprintf on the boot framebuffer when the ADT offers one. */
-+	fbcon_probe();
++	if (gPESF == NULL) {
++		fbcon_probe();
++		if (gPESF != NULL) {
++			gPESF->init();
++			uart_initted = true;
++			return 1;
++		}
++	}
 +
  	/**
  	 * Even if the serial devices have already been initialized on cold boot,

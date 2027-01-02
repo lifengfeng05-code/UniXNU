@@ -7,3 +7,12 @@
 kind = "soc"
 name = "sm8850"
 local = "soc"
+
+[[source]]
+name = "xnu"
+kind = "refer"
+git = "https://github.com/lifengfeng05-code/kernel_common.git"
+ref = "pandora/uck-12377"
+commit = "79e870f5f863b25915362212b13b50e7dd25a413"
+darwin = "25.0.0"
+version = "12377.121.6"

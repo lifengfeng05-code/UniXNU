@@ -191,7 +191,7 @@ def build(seed=None, qemu=False, qemu_gic=False, root_props=(), gpu_pool=0, amp=
     if not qemu:
         root_props = list(root_props) + [('pandora-dsp-shm', u64(DSP_SHM) + u64(DSP_SHM_SIZE))]
     gicd, gicr, timebase = (QEMU_GICD, QEMU_GICR, QEMU_TIMEBASE) if qemu or qemu_gic else (GICD, GICR, TIMEBASE)
-    seed = seed if seed is not None else os.urandom(64)
+    seed = seed if seed is not None else os.urandom(256)
     phandle = iter(range(1, 1000))
     ph = lambda: ('AAPL,phandle', u32(next(phandle)))
 

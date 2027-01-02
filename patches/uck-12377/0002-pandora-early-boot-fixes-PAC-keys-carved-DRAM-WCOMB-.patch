@@ -1,0 +1,146 @@
+From 71af34ded3eba5555c09508c82de19702d994969 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 15:48:11 +0800
+Subject: [PATCH 02/30] pandora: early-boot fixes (PAC keys, carved DRAM WCOMB,
+ panic zero loop, standalone trustcache)
+
+---
+ bsd/kern/kern_trustcache.c   | 33 ++++++++++++---------------------
+ osfmk/arm64/sptm/pmap/pmap.c |  2 +-
+ osfmk/arm64/start.s          |  4 ++--
+ osfmk/kern/debug.c           | 13 +++++++++++++
+ pexpert/arm/pe_init.c        |  4 +++-
+ 5 files changed, 31 insertions(+), 25 deletions(-)
+
+diff --git a/bsd/kern/kern_trustcache.c b/bsd/kern/kern_trustcache.c
+index 2d28e41..d88b175 100644
+--- a/bsd/kern/kern_trustcache.c
++++ b/bsd/kern/kern_trustcache.c
+@@ -125,13 +125,10 @@ void
+ trust_cache_runtime_init(void)
+ {
+ 	/* Image4 interface needs to be available */
+-	if (img4if == NULL) {
+-		panic("image4 interface not available");
+-	}
+-
+-	/* AMFI interface needs to be available */
+-	if (amfi == NULL) {
+-		panic("amfi interface not available");
++	if (img4if == NULL || amfi == NULL) {
++		printf("trust_cache: no image4/amfi interface, skipping runtime init\n");
++		trust_cache_rt = NULL;
++		return;
+ 	} else if (amfi->TrustCache.version < 2) {
+ 		panic("amfi interface is stale: %u", amfi->TrustCache.version);
+ 	}
+@@ -403,13 +400,10 @@ trust_cache_runtime_init(void)
+ 	}
+ 
+ 	/* Image4 interface needs to be available */
+-	if (img4if == NULL) {
+-		panic("image4 interface not available");
+-	}
+-
+-	/* AMFI interface needs to be available */
+-	if (amfi == NULL) {
+-		panic("amfi interface not available");
++	if (img4if == NULL || amfi == NULL) {
++		printf("trust_cache: no image4/amfi interface, skipping runtime init\n");
++		trust_cache_rt = NULL;
++		return;
+ 	} else if (amfi->TrustCache.version < 2) {
+ 		panic("amfi interface is stale: %u", amfi->TrustCache.version);
+ 	}
+@@ -588,13 +582,10 @@ trust_cache_runtime_init(void)
+ #endif
+ 
+ 	/* Image4 interface needs to be available */
+-	if (img4if == NULL) {
+-		panic("image4 interface not available");
+-	}
+-
+-	/* AMFI interface needs to be available */
+-	if (amfi == NULL) {
+-		panic("amfi interface not available");
++	if (img4if == NULL || amfi == NULL) {
++		printf("trust_cache: no image4/amfi interface, skipping runtime init\n");
++		trust_cache_rt = NULL;
++		return;
+ 	} else if (amfi->TrustCache.version < 2) {
+ 		panic("amfi interface is stale: %u", amfi->TrustCache.version);
+ 	}
+diff --git a/osfmk/arm64/sptm/pmap/pmap.c b/osfmk/arm64/sptm/pmap/pmap.c
+index 54faef4..3473ec8 100644
+--- a/osfmk/arm64/sptm/pmap/pmap.c
++++ b/osfmk/arm64/sptm/pmap/pmap.c
+@@ -1405,7 +1405,7 @@ pmap_map_bd_with_options(
+ 
+ 	switch (options & PMAP_MAP_BD_MASK) {
+ 	case PMAP_MAP_BD_WCOMB:
+-		if (is_dram_addr(start)) {
++		if (is_dram_addr(start) || start >= gDramBase) {
+ 			mem_attr = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
+ 		} else {
+ #if HAS_FEAT_XS
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 7e8b378..d3965cc 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -769,12 +769,12 @@ common_start:
+ #endif /* HAS_APPLE_PAC */
+ 
+ 	// Enable caches, MMU, ROP and JOP
+-	MOV64   x0, SCTLR_EL1_DEFAULT
++	MOV64   x0, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
+ 	MSR_SCTLR_EL1_X0
+ 	isb		sy
+ 
+ #if !VMAPPLE
+-	MOV64	x1, SCTLR_EL1_DEFAULT
++	MOV64	x1, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
+ 	cmp		x0, x1
+ 	bne		.
+ #endif /* !VMAPPLE */
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index c3b6ac2..443d15a 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1266,6 +1266,19 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+ 		panic_spin_forever();
+ 	}
+ 
++	/* pandora: print the first panic string directly to fbcon before Debugger()/paniclog_append can nest. */
++	if (CPUDEBUGGERCOUNT == 0) {
++		char rbuf[512];
++		va_list ap;
++		va_copy(ap, *panic_args);
++		vsnprintf(rbuf, sizeof(rbuf), panic_format_str, ap);
++		va_end(ap);
++		for (char *p = rbuf; *p; p++) {
++			PE_kputc(*p);
++		}
++		PE_kputc('\n');
++	}
++
+ 	/* optionally call sync, to reduce lost logs on restart, avoid on recursive panic. Unsafe due to unbounded sync() duration */
+ 	if ((panic_options_mask & DEBUGGER_OPTION_SYNC_ON_PANIC_UNSAFE) && (CPUDEBUGGERCOUNT == 0)) {
+ 		sync_internal();
+diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
+index 0d17e05..7f422ef 100644
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -221,7 +221,9 @@ check_for_panic_log(void)
+ 
+ 	/* Clear panic region */
+ 	CleanPoC_DcacheRegion_Force(gPanicBase, gPanicSize);
+-	bzero((void *)gPanicBase, gPanicSize);
++	for (volatile uint64_t *p = (volatile uint64_t *)gPanicBase; p < (volatile uint64_t *)(gPanicBase + gPanicSize); p++) {
++		*p = 0;
++	}
+ }
+ 
+ int
+-- 
+2.43.0
+

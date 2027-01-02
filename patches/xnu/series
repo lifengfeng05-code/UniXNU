@@ -11,4 +11,3 @@
 # entry built its bootstrap page tables, green means execution reached the SCTLR_EL1 write
 # that turns the MMU on, so one boot says whether a stop is in the mapping or after it.
 0001-pandora-framebuffer-console.patch
-0002-pandora-boot-markers.patch

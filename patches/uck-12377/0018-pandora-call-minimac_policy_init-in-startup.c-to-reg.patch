@@ -1,0 +1,35 @@
+From 56460a2a813a223985a0db1f4602db46c6de79d7 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:12:25 +0800
+Subject: [PATCH 18/30] pandora: call minimac_policy_init() in startup.c to
+ register AMFI and Sandbox MACF policies
+
+---
+ osfmk/kern/startup.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
+index c977c98..cbf94ea 100644
+--- a/osfmk/kern/startup.c
++++ b/osfmk/kern/startup.c
+@@ -161,6 +161,7 @@ extern void mbuf_tag_init(void);
+ #if CONFIG_VNGUARD
+ extern void vnguard_policy_init(void);
+ #endif
++extern void minimac_policy_init(void);
+ #endif
+ 
+ #if HYPERVISOR
+@@ -834,6 +835,9 @@ kernel_bootstrap_thread(void)
+ 	kernel_bootstrap_log("vnguard_policy_init");
+ 	vnguard_policy_init();
+ #endif
++	/* stand-ins for the AMFI and Sandbox policies (bsd/kern/kern_minimac.c) */
++	kernel_bootstrap_log("minimac_policy_init");
++	minimac_policy_init();
+ #endif
+ 
+ #if CONFIG_DTRACE
+-- 
+2.43.0
+

@@ -1,0 +1,35 @@
+From d7bb9d3757e2bbf41c43c7cfe385babdf90be222 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 17:34:19 +0800
+Subject: [PATCH 10/30] pandora: place loader_stub_slot in __DATA,__data so
+ xnuloader patching does not alter __TEXT_EXEC FIPS POST HMAC
+
+---
+ osfmk/arm64/start.s | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index d4809f9..7c9e90d 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -779,7 +779,7 @@ common_start:
+ 	bne		.
+ #endif /* !VMAPPLE */
+ 
+-	b		1f
++	.section __DATA,__data
+ 	.align	3
+ 	.globl EXT(loader_stub_slot)
+ LEXT(loader_stub_slot)
+@@ -787,7 +787,7 @@ LEXT(loader_stub_slot)
+ 	.quad	0						// PA of the loader's return stub
+ 	.quad	0						// checkpoint number to stop at (0 = none)
+ 	.quad	0						// (physical - virtual) offset of the static kernel image
+-1:
++	.previous
+ 
+ #if (!CONFIG_KERNEL_INTEGRITY || (CONFIG_KERNEL_INTEGRITY && !defined(KERNEL_INTEGRITY_WT)))
+ 	/* Watchtower
+-- 
+2.43.0
+

@@ -1,0 +1,52 @@
+From 7d02ad0e0c31d1977865a91233d636e9f20b1571 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 16:20:58 +0800
+Subject: [PATCH 07/30] pandora: enable GENERIC_GIC_V3_IRQ, GENERIC_PSCI_SMP,
+ and thread_runnable_and_run_self
+
+---
+ osfmk/kern/thread.c             | 14 ++++++++++++++
+ pexpert/pexpert/arm64/BCM2837.h |  2 ++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/osfmk/kern/thread.c b/osfmk/kern/thread.c
+index 25245be..25e828f 100644
+--- a/osfmk/kern/thread.c
++++ b/osfmk/kern/thread.c
+@@ -3094,6 +3094,20 @@ thread_last_run_time(thread_t th)
+ 	return th->last_run_time;
+ }
+ 
++void thread_runnable_and_run_self(uint64_t *runnable, uint64_t *run);
++
++void
++thread_runnable_and_run_self(uint64_t *runnable, uint64_t *run)
++{
++	thread_t thread = current_thread();
++	boolean_t istate = ml_set_interrupts_enabled(FALSE);
++	uint64_t now = mach_absolute_time();
++
++	*runnable = thread->runnable_timer.all_bits + (now - thread->runnable_timer.tstamp);
++	*run = recount_current_thread_time_mach();
++	ml_set_interrupts_enabled(istate);
++}
++
+ /*
+  * Shared resource contention management
+  *
+diff --git a/pexpert/pexpert/arm64/BCM2837.h b/pexpert/pexpert/arm64/BCM2837.h
+index 015fe98..adcc34c 100644
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -10,6 +10,8 @@
+ 
+ #define BCM2837
+ #define ARM_ARCH_TIMER
++#define GENERIC_GIC_V3_IRQ                 1 /* interrupts via GICv3 Group 1, see osfmk/arm64/gic_v3_irq.c */
++#define GENERIC_PSCI_SMP                   1 /* more cores are started through PSCI, see osfmk/arm64/psci_smp.c */
+ 
+ #define __ARM_ARCH__              8
+ #define __ARM_VMSA__              8
+-- 
+2.43.0
+

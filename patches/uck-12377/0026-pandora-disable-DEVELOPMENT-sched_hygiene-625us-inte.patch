@@ -1,0 +1,29 @@
+From fc5dc3ea4aebdaef9e472e6858ed9ac54e09e1dc Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 22:39:18 +0800
+Subject: [PATCH 26/30] pandora: disable DEVELOPMENT sched_hygiene 625us
+ interrupt-masked panic on BCM2837/SM8850
+
+---
+ osfmk/arm/arm_init.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
+index 505bb1b..7c68669 100644
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -528,6 +528,11 @@ arm_init(
+ 		if (wdt_disabled || kern_feature_override(KF_PREEMPTION_DISABLED_DEBUG_OVRD)) {
+ 			sched_preemption_disable_debug_mode = SCHED_HYGIENE_MODE_OFF;
+ 		}
++#if defined(BCM2837)
++		/* hakios: Qualcomm SM8850 19.2 MHz timer + generic drivers can legitimately mask interrupts >625 us */
++		interrupt_masked_debug_mode = SCHED_HYGIENE_MODE_OFF;
++		sched_preemption_disable_debug_mode = SCHED_HYGIENE_MODE_OFF;
++#endif
+ 	}
+ #endif /* SCHED_HYGIENE_DEBUG */
+ 
+-- 
+2.43.0
+

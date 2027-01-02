@@ -1,0 +1,181 @@
+From 890d6ebbaa966568e1da91a4519b82fb687bc6f4 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 16:05:49 +0800
+Subject: [PATCH 04/30] pandora: wire APFS/RAMFS config options,
+ GICv3/PSCI/loader_stub_slot, and scheduler/memdev helpers
+
+---
+ bsd/dev/memdev.c               | 18 +++++++++++++
+ config/MASTER                  |  2 ++
+ osfmk/arm64/machine_routines.c | 14 +++++++++++
+ osfmk/arm64/start.s            | 10 ++++++++
+ osfmk/conf/files.arm64         |  6 ++---
+ osfmk/kern/sched_prim.c        | 46 ++++++++++++++++++++++++++++++++++
+ 6 files changed, 93 insertions(+), 3 deletions(-)
+
+diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+index d24535d..10e5bc9 100644
+--- a/bsd/dev/memdev.c
++++ b/bsd/dev/memdev.c
+@@ -720,6 +720,24 @@ mdevlookup(int devid)
+ 	return mdev[devid].mdBDev;                                                      /* Return the device number */
+ }
+ 
++int mdevgetkernelrange(dev_t dev, vm_offset_t *base, uint64_t *size);
++
++int
++mdevgetkernelrange(dev_t dev, vm_offset_t *base, uint64_t *size)
++{
++	for (int i = 0; i < NB_MAX_MDEVICES; i++) {
++		if ((mdev[i].mdFlags & mdInited) && mdev[i].mdBDev == dev) {
++			if (mdev[i].mdFlags & mdPhys) {
++				return ENOTSUP;
++			}
++			*base = (vm_offset_t)(mdev[i].mdBase << 12);
++			*size = mdev[i].mdSize << 12;
++			return 0;
++		}
++	}
++	return ENXIO;
++}
++
+ void
+ mdevremoveall(void)
+ {
+diff --git a/config/MASTER b/config/MASTER
+index 192e99c..b384e42 100644
+--- a/config/MASTER
++++ b/config/MASTER
+@@ -112,6 +112,8 @@ options		CONFIG_WORKLOOP_DEBUG	# <config_workloop_debug>
+ #	4.4 filesystems
+ #
+ options		MOCKFS		# Boot from an executable	# <mockfs>
++options		APFS		# Apple File System, read only	# <apfs>
++options		RAMFS		# Read-write filesystem in memory	# <ramfs>
+ options		FIFO		# fifo support			# <fifo>
+ options		FDESC		# fdesc_fs support		# <fdesc>
+ options		DEVFS		# devfs support			# <devfs>
+diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
+index 4ad3063..16f4be2 100644
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -1140,6 +1140,20 @@ ml_read_chip_revision(unsigned int *rev __unused)
+ #endif
+ }
+ 
++bool ml_cpu_idle_time(int cpu_id, uint64_t *idle);
++
++bool
++ml_cpu_idle_time(int cpu_id, uint64_t *idle)
++{
++	struct recount_usage usage = { 0 };
++
++	if (cpu_id < 0 || cpu_id >= MAX_CPUS || processor_array[cpu_id] == PROCESSOR_NULL) {
++		return false;
++	}
++	recount_processor_usage(&processor_array[cpu_id]->pr_recount, &usage, idle);
++	return true;
++}
++
+ void
+ ml_parse_cpu_topology(void)
+ {
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index d3965cc..d4809f9 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -779,6 +779,16 @@ common_start:
+ 	bne		.
+ #endif /* !VMAPPLE */
+ 
++	b		1f
++	.align	3
++	.globl EXT(loader_stub_slot)
++LEXT(loader_stub_slot)
++	.ascii	"XNULDRST"				// magic the loader searches for
++	.quad	0						// PA of the loader's return stub
++	.quad	0						// checkpoint number to stop at (0 = none)
++	.quad	0						// (physical - virtual) offset of the static kernel image
++1:
++
+ #if (!CONFIG_KERNEL_INTEGRITY || (CONFIG_KERNEL_INTEGRITY && !defined(KERNEL_INTEGRITY_WT)))
+ 	/* Watchtower
+ 	 *
+diff --git a/osfmk/conf/files.arm64 b/osfmk/conf/files.arm64
+index 6ffc88a..798b26c 100644
+--- a/osfmk/conf/files.arm64
++++ b/osfmk/conf/files.arm64
+@@ -129,10 +129,10 @@ osfmk/kern/ecc_init.c		standard
+ osfmk/kern/ecc_logging.c	optional config_ecc_logging
+ 
+ osfmk/kern/memory_error_logging.c	standard
+-osfmk/arm64/loader_return.c	optional nos_arm_asm
++osfmk/arm64/loader_return.c	standard
+ osfmk/arm64/user_exception_trace.c	standard
+-osfmk/arm64/gic_v3_irq.c	optional nos_arm_asm
+-osfmk/arm64/psci_smp.c	optional nos_arm_asm
++osfmk/arm64/gic_v3_irq.c	standard
++osfmk/arm64/psci_smp.c	standard
+ osfmk/arm64/a64emu.c	standard
+ osfmk/arm64/prof.c	standard
+ osfmk/arm64/cpu_idle.c	standard
+diff --git a/osfmk/kern/sched_prim.c b/osfmk/kern/sched_prim.c
+index b2aae03..d038999 100644
+--- a/osfmk/kern/sched_prim.c
++++ b/osfmk/kern/sched_prim.c
+@@ -5097,6 +5097,52 @@ choose_processor_smt(
+  *	The thread must be locked.  The pset must be locked,
+  *	and the resulting pset is locked on return.
+  */
++static TUNABLE(uint32_t, hakios_fast_pri, "fast_pri", BASEPRI_USER_INITIATED);
++static uint64_t hakios_fast_mask;
++static uint64_t hakios_other_mask;
++static bool hakios_fast_looked;
++
++uint64_t hakios_fast_cores(void);
++uint32_t hakios_fast_cores_pri(void);
++
++uint32_t
++hakios_fast_cores_pri(void)
++{
++	return hakios_fast_pri;
++}
++
++uint64_t
++hakios_fast_cores(void)
++{
++	if (!hakios_fast_looked) {
++		const ml_topology_info_t *topology = ml_get_topology_info();
++		uint64_t mask = 0, all = 0;
++		uint32_t top = 0;
++
++		if (topology != NULL && topology->num_cpus > 1) {
++			for (unsigned i = 0; i < topology->num_cpus; i++) {
++				top = MAX(top, (topology->cpus[i].phys_id >> 16) & 0xff);
++			}
++			for (unsigned i = 0; i < topology->num_cpus; i++) {
++				if (topology->cpus[i].cpu_id >= 64) {
++					continue;
++				}
++				all |= 1ull << topology->cpus[i].cpu_id;
++				if (((topology->cpus[i].phys_id >> 16) & 0xff) == top) {
++					mask |= 1ull << topology->cpus[i].cpu_id;
++				}
++			}
++			if (mask == all) {
++				mask = 0;
++			}
++		}
++		hakios_other_mask = mask != 0 ? all & ~mask : 0;
++		hakios_fast_mask = mask;
++		hakios_fast_looked = true;
++	}
++	return hakios_fast_mask;
++}
++
+ processor_t
+ choose_processor(
+ 	processor_set_t         starting_pset,
+-- 
+2.43.0
+

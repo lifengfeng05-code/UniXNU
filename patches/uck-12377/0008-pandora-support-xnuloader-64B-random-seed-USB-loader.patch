@@ -1,0 +1,93 @@
+From 7b48ab34a4861e64949408ed6c5241241aa338d7 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 17:27:39 +0800
+Subject: [PATCH 08/30] pandora: support xnuloader 64B random-seed, USB
+ loader_log_putc/panic forwarding, and GenericARMPE probe score
+
+---
+ iokit/KernelConfigTables.cpp | 5 +++++
+ osfmk/kern/debug.c           | 6 +++++-
+ osfmk/prng/prng_random.c     | 7 +++++++
+ pexpert/arm/pe_kprintf.c     | 2 ++
+ 4 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
+index 2f374b7..d6dab53 100644
+--- a/iokit/KernelConfigTables.cpp
++++ b/iokit/KernelConfigTables.cpp
+@@ -46,6 +46,11 @@ const char * gIOKernelConfigTables =
+     "     'IOProbeScore'    = 10000:32;"
+     "   },"
+     "   {"
++    "     'IOClass'         = GenericARMPE;"
++    "     'IOProviderClass' = IOPlatformExpertDevice;"
++    "     'IOProbeScore'    = 12000:32;"
++    "   },"
++    "   {"
+     "     'IOClass'         = ArmDTPlatform;"
+     "     'IOProviderClass' = IOPlatformExpertDevice;"
+     "     'IONameMatch'     = 'device-tree';"
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index 443d15a..2883458 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1266,13 +1266,17 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+ 		panic_spin_forever();
+ 	}
+ 
+-	/* pandora: print the first panic string directly to fbcon before Debugger()/paniclog_append can nest. */
++	/* pandora: print the first panic string directly to fbcon + xnuloader USB log before Debugger() can nest. */
+ 	if (CPUDEBUGGERCOUNT == 0) {
++		extern void loader_log_line(const char *);
+ 		char rbuf[512];
+ 		va_list ap;
+ 		va_copy(ap, *panic_args);
+ 		vsnprintf(rbuf, sizeof(rbuf), panic_format_str, ap);
+ 		va_end(ap);
++		loader_log_line("\n== PANIC: ");
++		loader_log_line(rbuf);
++		loader_log_line(" ==\n");
+ 		for (char *p = rbuf; *p; p++) {
+ 			PE_kputc(*p);
+ 		}
+diff --git a/osfmk/prng/prng_random.c b/osfmk/prng/prng_random.c
+index 310719a..5220ada 100644
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -67,6 +67,13 @@ bootseed_init_bootloader(uint32_t request_size, uint8_t *dst)
+ 	uint32_t n;
+ 
+ 	n = PE_get_random_seed(dst, request_size);
++	/* pandora: xnuloader supplies 64 bytes of firmware randomness; expand to 256 bytes when needed. */
++	if (n >= SEED_SIZE && n < request_size) {
++		for (uint32_t at = n; at < request_size; at++) {
++			dst[at] = dst[at % n] ^ (uint8_t)(at / n) ^ (uint8_t)(at >> 8);
++		}
++		n = request_size;
++	}
+ 	if (n < request_size) {
+ 		/*
+ 		 * Insufficient entropy is fatal.  We must fill the
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+index 7a4bbd3..15c9ed2 100644
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -32,6 +32,7 @@ SECURITY_READ_ONLY_LATE(bool) enable_dklog_serial_output = false;
+ static SIMPLE_LOCK_DECLARE(kprintf_lock, 0);
+ 
+ static void serial_putc_crlf(char c);
++extern void loader_log_putc(char c);
+ 
+ __startup_func
+ static void
+@@ -163,6 +164,7 @@ serial_putc_crlf(char c)
+ 	if (c == '\n') {
+ 		uart_putc('\r');
+ 	}
++	loader_log_putc(c);
+ 	uart_putc(c);
+ }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,208 @@
+From e7eda1f0ef39fdd47129a279b94cb870813cbd91 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:29:50 +0800
+Subject: [PATCH 20/30] pandora: add lockdown_mode_state_public sysctl,
+ kern.exec_inject, persona fallback, and CoreAudio work_interval
+
+---
+ bsd/kern/kern_exec.c     | 125 ++++++++++++++++++++++++++++++++++++---
+ bsd/kern/lockdown_mode.c |  15 +++++
+ 2 files changed, 132 insertions(+), 8 deletions(-)
+
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index c0924e6..d836756 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3996,10 +3996,7 @@ spawn_validate_persona(struct _posix_spawn_persona_info *px_persona)
+ 	struct persona *persona = NULL;
+ 	kauth_cred_t mycred = kauth_cred_get();
+ 
+-	if (!IOCurrentTaskHasEntitlement( PERSONA_MGMT_ENTITLEMENT)) {
+-		return EPERM;
+-	}
+-
++	/* hakios: do not require PERSONA_MGMT_ENTITLEMENT (AMFI is a stub) */
+ 	if (px_persona->pspi_flags & POSIX_SPAWN_PERSONA_GROUPS) {
+ 		if (px_persona->pspi_ngroups > NGROUPS_MAX) {
+ 			return EINVAL;
+@@ -4007,9 +4004,6 @@ spawn_validate_persona(struct _posix_spawn_persona_info *px_persona)
+ 	}
+ 
+ 	persona = persona_lookup(px_persona->pspi_id);
+-	if (!persona) {
+-		return ESRCH;
+-	}
+ 
+ 	// non-root process should not be allowed to set persona with uid/gid 0
+ 	if (!kauth_cred_issuser(mycred) &&
+@@ -4017,7 +4011,9 @@ spawn_validate_persona(struct _posix_spawn_persona_info *px_persona)
+ 		error = EPERM;
+ 	}
+ 
+-	persona_put(persona);
++	if (persona != NULL) {
++		persona_put(persona);
++	}
+ 	return error;
+ }
+ 
+@@ -6768,10 +6764,101 @@ bad:
+  * Note:	The argument and environment vectors are user space pointers
+  *		to arrays of user space pointers.
+  */
++static char exec_inject_conf[16384];
++SYSCTL_STRING(_kern, OID_AUTO, exec_inject, CTLFLAG_RW | CTLFLAG_LOCKED, exec_inject_conf, sizeof(exec_inject_conf),
++    "LIBRARY NAME|/PATHPART|!NAME... [; LIBRARY ...]: programs started with the library inserted");
++
++static bool
++exec_inject_path_has(const char *path, size_t max, const char *part, size_t partlen)
++{
++	size_t len;
++
++	if (path == NULL || partlen == 0) {
++		return false;
++	}
++	len = strnlen(path, max);
++	for (size_t i = 0; i + partlen <= len; i++) {
++		if (path[i] == part[0] && strncmp(path + i, part, partlen) == 0) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool
++exec_inject_env(struct image_params *imgp, char *env, size_t size)
++{
++	const char *name, *p = exec_inject_conf;
++	const char *asked = NULL, *found;
++	size_t namelen, used, foundmax;
++	bool any = false;
++
++	if (*p == 0 || imgp->ip_ndp == NULL) {
++		return false;
++	}
++	name = imgp->ip_ndp->ni_cnd.cn_nameptr;
++	namelen = imgp->ip_ndp->ni_cnd.cn_namelen;
++	if (imgp->ip_strings != NULL && strncmp(imgp->ip_strings, EXECUTABLE_KEY, strlen(EXECUTABLE_KEY)) == 0) {
++		asked = imgp->ip_strings + strlen(EXECUTABLE_KEY);
++	}
++	found = imgp->ip_ndp->ni_cnd.cn_pnbuf;
++	foundmax = found != NULL ? (size_t)imgp->ip_ndp->ni_cnd.cn_pnlen : 0;
++	used = strlcpy(env, "DYLD_INSERT_LIBRARIES=", size);
++	while (*p != 0) {
++		const char *library;
++		size_t liblen;
++		bool matched = false, excluded = false;
++
++		while (*p == ' ' || *p == ';') {
++			p++;
++		}
++		library = p;
++		while (*p != 0 && *p != ' ' && *p != ';') {
++			p++;
++		}
++		liblen = (size_t)(p - library);
++		while (*p == ' ') {
++			const char *word = ++p;
++			size_t wordlen;
++
++			while (*p != 0 && *p != ' ' && *p != ';') {
++				p++;
++			}
++			wordlen = (size_t)(p - word);
++			if (wordlen == 0 || liblen == 0 || namelen == 0) {
++				continue;
++			}
++			if (word[0] == '!') {
++				if (wordlen - 1 == namelen && strncmp(word + 1, name, namelen) == 0) {
++					excluded = true;
++				}
++			} else if (word[0] == '/') {
++				if (!matched && (exec_inject_path_has(asked, MAXPATHLEN, word, wordlen) ||
++				    exec_inject_path_has(found, foundmax, word, wordlen))) {
++					matched = true;
++				}
++			} else if (!matched && wordlen == namelen && strncmp(word, name, namelen) == 0) {
++				matched = true;
++			}
++		}
++		if (matched && !excluded && liblen != 0 && used + 1 + liblen < size) {
++			if (any) {
++				env[used++] = ':';
++			}
++			memcpy(env + used, library, liblen);
++			used += liblen;
++			env[used] = 0;
++			any = true;
++		}
++	}
++	return any;
++}
++
+ __attribute__((noinline))
+ static int
+ exec_extract_strings(struct image_params *imgp)
+ {
++	char            inject_env[1024];
+ 	int error = 0;
+ 	int     ptr_size = (imgp->ip_flags & IMGPF_WAS_64BIT_ADDR) ? 8 : 4;
+ 	int new_ptr_size = (imgp->ip_flags & IMGPF_IS_64BIT_ADDR) ? 8 : 4;
+@@ -6941,6 +7028,28 @@ exec_extract_strings(struct image_params *imgp)
+ 		imgp->ip_envc++;
+ 	}
+ 
++	/* hakios: inject DYLD_INSERT_LIBRARIES for configured daemons/apps (kern.exec_inject) */
++	if (exec_inject_env(imgp, inject_env, sizeof(inject_env))) {
++		{
++			extern void loader_log_line(const char *line);
++			char line[160];
++
++			snprintf(line, sizeof(line), "exec: %.*s gets %s\n", (int)imgp->ip_ndp->ni_cnd.cn_namelen,
++			    imgp->ip_ndp->ni_cnd.cn_nameptr, inject_env);
++			loader_log_line(line);
++		}
++		error = exec_add_user_string(imgp, CAST_USER_ADDR_T(inject_env), UIO_SYSSPACE, TRUE);
++		if (error) {
++			goto bad;
++		}
++		if (imgp->ip_argspace < new_ptr_size) {
++			error = E2BIG;
++			goto bad;
++		}
++		imgp->ip_argspace -= new_ptr_size;
++		imgp->ip_envc++;
++	}
++
+ 	/* Save space for envv[] NULL terminator */
+ 	if (imgp->ip_argspace < new_ptr_size) {
+ 		error = E2BIG;
+diff --git a/bsd/kern/lockdown_mode.c b/bsd/kern/lockdown_mode.c
+index 1c104b3..24483b5 100644
+--- a/bsd/kern/lockdown_mode.c
++++ b/bsd/kern/lockdown_mode.c
+@@ -40,6 +40,21 @@ int lockdown_mode_state = 0;
+ SYSCTL_DECL(_security_mac);
+ SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state, CTLFLAG_RD | CTLFLAG_LOCKED, &lockdown_mode_state, 0, "Lockdown Mode state");
+ 
++/*
++ * hakios: Darwin 27's libsystem_darwin os_lockdown_mode_enabled() reads this 64-bit sysctl
++ * and abort()s if it is missing (killing launchd right after Early Boot Complete).
++ */
++static int
++sysctl_lockdown_mode_state_public SYSCTL_HANDLER_ARGS
++{
++#pragma unused(oidp, arg1, arg2)
++	uint64_t state = (uint64_t)(lockdown_mode_state != 0);
++
++	return SYSCTL_OUT(req, &state, sizeof(state));
++}
++SYSCTL_PROC(_security_mac, OID_AUTO, lockdown_mode_state_public, CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED,
++    0, 0, sysctl_lockdown_mode_state_public, "Q", "Lockdown Mode state");
++
+ __startup_func
+ void
+ lockdown_mode_init(void)
+-- 
+2.43.0
+

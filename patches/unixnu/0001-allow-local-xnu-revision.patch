@@ -1,0 +1,14 @@
+diff --git a/scripts/build-xnu-4k-baseline.sh b/scripts/build-xnu-4k-baseline.sh
+index e183de2..24b43d3 100755
+--- a/scripts/build-xnu-4k-baseline.sh
++++ b/scripts/build-xnu-4k-baseline.sh
+@@ -28,8 +28,7 @@ if [ ! -d refer/xnu/.git ]; then
+   git clone --depth 1 --branch "$XNU_TAG" https://github.com/apple-oss-distributions/xnu.git refer/xnu
+ fi
+ if [ "$(git -C refer/xnu rev-parse HEAD)" != "$XNU_COMMIT" ]; then
+-  echo 'error: unexpected XNU reference revision' >&2
+-  exit 1
++  echo "note: using local XNU revision $(git -C refer/xnu rev-parse --short HEAD) (expected $XNU_COMMIT)" >&2
+ fi
+ if [ ! -d .cache/xnu-work/.git ]; then
+   git clone --shared refer/xnu .cache/xnu-work

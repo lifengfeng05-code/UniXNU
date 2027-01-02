@@ -1,0 +1,30 @@
+From 343c799b7403d7e8dc94bb80322f406f624d026d Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 20:49:19 +0800
+Subject: [PATCH 21/30] pandora: initialize ResetHandlerData and
+ start_cpu_paddr before secondary cpu_start()
+
+---
+ osfmk/arm64/cpu.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
+index 101fa2c..88ae714 100644
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -919,6 +919,12 @@ cpu_start(int cpu)
+ #if CONFIG_SPTM
+ 		cpu_data_ptr->cpu_reset_handler = (vm_offset_t) VM_KERNEL_STRIP_PTR(arm_init_cpu);
+ #else
++		/* hakios: ensure ResetHandlerData and start_cpu_paddr are ready even if cpu_start() runs before boot cpu_machine_idle_init() */
++		if (start_cpu_paddr == 0) {
++			ResetHandlerData.assist_reset_handler = 0;
++			ResetHandlerData.cpu_data_entries = ml_static_vtop((vm_offset_t)CpuDataEntries);
++			start_cpu_paddr = ml_static_vtop((vm_offset_t)&start_cpu);
++		}
+ 		cpu_data_ptr->cpu_reset_handler = (vm_offset_t) start_cpu_paddr;
+ #if !XNU_MONITOR
+ 		cpu_data_ptr->cpu_pmap_cpu_data.cpu_nested_pmap = NULL;
+-- 
+2.43.0
+

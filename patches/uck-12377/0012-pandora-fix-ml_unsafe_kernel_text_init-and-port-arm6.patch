@@ -1,0 +1,152 @@
+From 6ec197e8c5e85cdc2192001fb873078ee77d43b2 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 18:57:24 +0800
+Subject: [PATCH 12/30] pandora: fix ml_unsafe_kernel_text_init and port
+ arm64e/bootargs/priv userspace hooks
+
+---
+ bsd/dev/arm/kern_machdep.c     |  5 +++++
+ bsd/kern/kern_priv.c           |  5 +++++
+ bsd/kern/kern_sysctl.c         | 12 ++++++++++++
+ osfmk/arm64/machine_routines.c |  4 ++++
+ osfmk/vm/vm_dyld_pager.c       | 12 ++++++++++++
+ osfmk/vm/vm_shared_region.c    |  9 +++++++++
+ 6 files changed, 47 insertions(+)
+
+diff --git a/bsd/dev/arm/kern_machdep.c b/bsd/dev/arm/kern_machdep.c
+index 58769e0..39539eb 100644
+--- a/bsd/dev/arm/kern_machdep.c
++++ b/bsd/dev/arm/kern_machdep.c
+@@ -91,6 +91,11 @@ ml_grade_binary(cpu_type_t exectype, cpu_subtype_t execsubtype, cpu_subtype_t ex
+ 				return 10;
+ 			case CPU_SUBTYPE_ARM64_ALL:
+ 				return 9;
++#if !__has_feature(ptrauth_calls)
++			/* hakios: run arm64e binaries unsigned on non-PAC arm64 */
++			case CPU_SUBTYPE_ARM64E:
++				return 8;
++#endif
+ 			}
+ 			break;
+ 
+diff --git a/bsd/kern/kern_priv.c b/bsd/kern/kern_priv.c
+index 05e7679..f5b1937 100644
+--- a/bsd/kern/kern_priv.c
++++ b/bsd/kern/kern_priv.c
+@@ -92,6 +92,11 @@ priv_check_cred(kauth_cred_t cred, int priv, int flags)
+ 		return 0;
+ 	}
+ 
++	/* hakios: allow delegated network sockets without Apple-signed AMFI entitlements */
++	if (priv == PRIV_NET_PRIVILEGED_SOCKET_DELEGATE) {
++		return 0;
++	}
++
+ 	/*
+ 	 * We first evaluate policies that may deny the granting of
+ 	 * privilege unilaterally.
+diff --git a/bsd/kern/kern_sysctl.c b/bsd/kern/kern_sysctl.c
+index 94a949b..9814e25 100644
+--- a/bsd/kern/kern_sysctl.c
++++ b/bsd/kern/kern_sysctl.c
+@@ -2361,6 +2361,18 @@ sysctl_sysctl_bootargs
+ 	char buf[BOOT_LINE_LENGTH];
+ 
+ 	strlcpy(buf, PE_boot_args(), BOOT_LINE_LENGTH);
++	/*
++	 * hakios: hide rd=mdN from userspace so launchd does not enter restore mode.
++	 */
++	for (char *w = buf; (w = strnstr(w, "rd=md", (size_t)(buf + sizeof(buf) - w))) != NULL;) {
++		if (w == buf || w[-1] == ' ') {
++			while (*w != '\0' && *w != ' ') {
++				*w++ = ' ';
++			}
++		} else {
++			w++;
++		}
++	}
+ 	error = sysctl_io_string(req, buf, BOOT_LINE_LENGTH, 0, NULL);
+ 	return error;
+ }
+diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
+index 81805ad..925d8c9 100644
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -3415,6 +3415,10 @@ ml_unsafe_kernel_text_init(void)
+ 	    size == sizeof(int)) {
+ 		_unsafe_kernel_text_initialized = true;
+ 		_unsafe_kernel_text = (0 == *(const int *)value);
++	} else {
++		/* hakios: non-Apple board without iBoot CTRR property */
++		_unsafe_kernel_text_initialized = true;
++		_unsafe_kernel_text = true;
+ 	}
+ }
+ STARTUP(TUNABLES, STARTUP_RANK_FIRST, ml_unsafe_kernel_text_init);
+diff --git a/osfmk/vm/vm_dyld_pager.c b/osfmk/vm/vm_dyld_pager.c
+index d3cd6e8..18ce3af 100644
+--- a/osfmk/vm/vm_dyld_pager.c
++++ b/osfmk/vm/vm_dyld_pager.c
+@@ -576,6 +576,17 @@ signPointer(
+ 		*signedAddr = 0;
+ 		return KERN_SUCCESS;
+ 	}
++#if !defined(HAS_APPLE_PAC)
++	(void)loc;
++	(void)addrDiv;
++	(void)diversity;
++	(void)pager;
++	if (key > ptrauth_key_asdb) {
++		return KERN_FAILURE;
++	}
++	*signedAddr = unsignedAddr;     /* hakios: no pointer authentication, nothing is signed */
++	return KERN_SUCCESS;
++#else /* !defined(HAS_APPLE_PAC) */
+ 
+ 	uint64_t extendedDiscriminator = diversity;
+ 	if (addrDiv) {
+@@ -601,6 +612,7 @@ signPointer(
+ 		return KERN_FAILURE;
+ 	}
+ 	return KERN_SUCCESS;
++#endif /* !defined(HAS_APPLE_PAC) */
+ }
+ 
+ /*
+diff --git a/osfmk/vm/vm_shared_region.c b/osfmk/vm/vm_shared_region.c
+index 451f335..52acb62 100644
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -3349,6 +3349,9 @@ vm_shared_region_slide_page_v3(
+ 			} else {
+ 				memcpy(rebaseLocation, &value, sizeof(value));
+ 			}
++#else /* __has_feature(ptrauth_calls) */
++			/* hakios: no pointer authentication, the pointer stays unsigned */
++			memcpy(rebaseLocation, &value, sizeof(value));
+ #endif /* __has_feature(ptrauth_calls) */
+ 		} else {
+ 			// The new value for a rebase is the low 51-bits of the threaded value plus the slide.
+@@ -3568,6 +3571,9 @@ vm_shared_region_slide_page_v5(
+ 			} else {
+ 				memcpy(rebaseLocation, &value, sizeof(value));
+ 			}
++#else /* __has_feature(ptrauth_calls) */
++			/* hakios: no pointer authentication, the pointer stays unsigned */
++			memcpy(rebaseLocation, &value, sizeof(value));
+ #endif /* __has_feature(ptrauth_calls) */
+ 		} else {
+ 			// the value already has the correct low bits, so just add in the high8 if it exists
+@@ -3654,6 +3660,9 @@ vm_shared_region_slide_part_v5(
+ 				} else {
+ 					memcpy(rebaseLocation, &value, sizeof(value));
+ 				}
++#else /* __has_feature(ptrauth_calls) */
++				/* hakios: no pointer authentication, the pointer stays unsigned */
++				memcpy(rebaseLocation, &value, sizeof(value));
+ #endif /* __has_feature(ptrauth_calls) */
+ 			} else {
+ 				value += high8;
+-- 
+2.43.0
+

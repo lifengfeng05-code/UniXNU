@@ -1,0 +1,59 @@
+From 3ab6067cecd03d3b347a637e2d6cabeb78a3c436 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sun, 3 Jan 2027 00:02:15 +0800
+Subject: [PATCH 29/30] pandora: guard NULL gLoadedKextSummaries in
+ OSKext::foreachKextInBacktrace and bound direct-display swap latch wait to
+ 16ms
+
+---
+ iokit/Kernel/MiniIOMobileFramebuffer.cpp | 15 +++++++++++++++
+ libkern/c++/OSKext.cpp                   |  7 +++++++
+ 2 files changed, 22 insertions(+)
+
+diff --git a/iokit/Kernel/MiniIOMobileFramebuffer.cpp b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+index d34e7ba..3844524 100644
+--- a/iokit/Kernel/MiniIOMobileFramebuffer.cpp
++++ b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+@@ -2525,6 +2525,21 @@ IOMobileFramebuffer::present(const uint8_t * swap)
+ 	}
+ 	fSwapsWaiting++;
+ 	IOLockWakeup(fSwapLock, fSwap, true);
++	if (gDirect) {
++		/*
++		 * pandora: backboardd alternates between 2 surfaces (surface 2 & 3).
++		 * Wait briefly (max 16 ms, abortable) for direct-display VSYNC latch so the GPU
++		 * does not overwrite the currently scanning surface (eliminating tearing) without
++		 * ever stalling touch or causing a deadlock.
++		 */
++		AbsoluteTime latchDeadline;
++		clock_interval_to_deadline(16, kMillisecondScale, &latchDeadline);
++		while (fSwapsWaiting > 0) {
++			if (IOLockSleepDeadline(fSwapLock, &fSwapsWaiting, latchDeadline, THREAD_ABORTSAFE) != THREAD_AWAKENED) {
++				break;
++			}
++		}
++	}
+ 	IOLockUnlock(fSwapLock);
+ 	/* (out of the lock: the last hold frees the surface) */
+ 	for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
+diff --git a/libkern/c++/OSKext.cpp b/libkern/c++/OSKext.cpp
+index d19ca74..4a14945 100644
+--- a/libkern/c++/OSKext.cpp
++++ b/libkern/c++/OSKext.cpp
+@@ -15811,6 +15811,13 @@ OSKext::foreachKextInBacktrace(
+ 		IOLockLock(sKextSummariesLock);
+ 	}
+ 
++	if (!gLoadedKextSummaries) {
++		if (kPrintKextsLock & flags) {
++			IOLockUnlock(sKextSummariesLock);
++		}
++		return;
++	}
++
+ 	for (uint32_t i = 0; i < gLoadedKextSummaries->numSummaries; ++i) {
+ 		OSKextLoadedKextSummary * summary;
+ 
+-- 
+2.43.0
+

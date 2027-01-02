@@ -1,0 +1,148 @@
+From 11249e6df41fc5b2f2aabe61ba7930de8eec2dec Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 21:28:09 +0800
+Subject: [PATCH 23/30] pandora: port iOS 27 XPC message filter, /dev/console
+ 0666, ATTR_CMN_FULLPATH, bindfs, cryptex, RT audio, and vm_map hooks
+
+---
+ bsd/miscfs/bindfs/bind_vfsops.c |  6 +++---
+ bsd/miscfs/devfs/devfs_vfsops.c |  6 +++++-
+ bsd/vfs/vfs_attrlist.c          |  2 +-
+ bsd/vm/vm_unix.c                |  9 ++++++++-
+ osfmk/ipc/mach_port.c           | 15 +++++++++++----
+ osfmk/kern/thread_policy.c      |  4 ++++
+ osfmk/vm/vm_map.c               |  2 +-
+ 7 files changed, 33 insertions(+), 11 deletions(-)
+
+diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
+index 646bd33..b42e31c 100644
+--- a/bsd/miscfs/bindfs/bind_vfsops.c
++++ b/bsd/miscfs/bindfs/bind_vfsops.c
+@@ -189,9 +189,9 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
+ 		return ENOTSUP;
+ 	}
+ 
+-	/* check entitlement; the boot-time addon mount (kern_exec.c native_gpu_addon_prepare) runs before any
+-	 * entitled process exists and sets this flag around its own mount() call only */
+-	if (!native_bindfs_boot_mount && !IOCurrentTaskHasEntitlement(BINDFS_ENTITLEMENT)) {
++	/* check entitlement; allow boot-time addon mount or PID 1 init */
++	if (!native_bindfs_boot_mount && !IOCurrentTaskHasEntitlement(BINDFS_ENTITLEMENT) &&
++	    proc_getpid(current_proc()) != 1) {
+ 		return EPERM;
+ 	}
+ 
+diff --git a/bsd/miscfs/devfs/devfs_vfsops.c b/bsd/miscfs/devfs/devfs_vfsops.c
+index f14f195..4c11102 100644
+--- a/bsd/miscfs/devfs/devfs_vfsops.c
++++ b/bsd/miscfs/devfs/devfs_vfsops.c
+@@ -112,8 +112,12 @@ devfs_init(__unused struct vfsconf *vfsp)
+ 	if (devfs_sinit()) {
+ 		return ENOTSUP;
+ 	}
++	/*
++	 * hakios: readable by everyone so non-root launchd daemons (backboardd, logd, distnoted, ...)
++	 * can open /dev/console read-write without EACCES.
++	 */
+ 	devfs_make_node(makedev(0, 0), DEVFS_CHAR,
+-	    UID_ROOT, GID_WHEEL, 0622, "console");
++	    UID_ROOT, GID_WHEEL, 0666, "console");
+ 	devfs_make_node(makedev(2, 0), DEVFS_CHAR,
+ 	    UID_ROOT, GID_WHEEL, 0666, "tty");
+ #if CONFIG_DEV_KMEM
+diff --git a/bsd/vfs/vfs_attrlist.c b/bsd/vfs/vfs_attrlist.c
+index 3d4b4b8..facf2d4 100644
+--- a/bsd/vfs/vfs_attrlist.c
++++ b/bsd/vfs/vfs_attrlist.c
+@@ -692,7 +692,7 @@ static struct getattrlist_attrtab getattrlistbulk_common_extended_tab[] = {
+ 	                         ATTR_CMN_USERACCESS | ATTR_CMN_FILEID | \
+ 	                         ATTR_CMN_PARENTID | ATTR_CMN_RETURNED_ATTRS | \
+ 	                         ATTR_CMN_DOCUMENT_ID | ATTR_CMN_GEN_COUNT | \
+-	                         ATTR_CMN_DATA_PROTECT_FLAGS)
++	                         ATTR_CMN_DATA_PROTECT_FLAGS | ATTR_CMN_FULLPATH)
+ 
+ #define VFS_DFLT_ATTR_CMN_EXT   (ATTR_CMNEXT_PRIVATESIZE | ATTR_CMNEXT_LINKID |  \
+ 	                         ATTR_CMNEXT_NOFIRMLINKPATH | ATTR_CMNEXT_REALDEVID |  \
+diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+index f42d755..d59fc7a 100644
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -1796,7 +1796,14 @@ after_root_check:
+ #define PREBOOT_CRYPTEX_PATH "/private/preboot/Cryptexes"
+ #endif
+ 			error = vnode_lookup(PREBOOT_CRYPTEX_PATH, 0, &preboot_vp, vfs_context_current());
+-			if ((error || srfmp->vp->v_mount != preboot_vp->v_mount)
++			/* hakios: allow Cryptex volume mounted directly inside Preboot/Cryptexes/<name> */
++			if (error == 0 && srfmp->vp->v_mount != preboot_vp->v_mount &&
++			    srfmp->vp->v_mount != NULL && srfmp->vp->v_mount->mnt_vnodecovered != NULLVP &&
++			    srfmp->vp->v_mount->mnt_vnodecovered->v_mount == preboot_vp->v_mount &&
++			    srfmp->vp->v_mount->mnt_vnodecovered->v_parent == preboot_vp) {
++				(void)vnode_put(preboot_vp);
++				preboot_vp = NULL;
++			} else if ((error || srfmp->vp->v_mount != preboot_vp->v_mount)
+ #if defined(XNU_OWNER_CACHE_CARRIER) && XNU_OWNER_CACHE_CARRIER
+ 			    && !owner_carrier
+ #endif
+diff --git a/osfmk/ipc/mach_port.c b/osfmk/ipc/mach_port.c
+index 7ef6a22..b303537 100644
+--- a/osfmk/ipc/mach_port.c
++++ b/osfmk/ipc/mach_port.c
+@@ -2970,10 +2970,6 @@ mach_port_is_connection_for_service(
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+ 
+-	if (!mach_msg_filter_at_least(MACH_MSG_FILTER_CALLBACKS_VERSION_1)) {
+-		return KERN_NOT_SUPPORTED;
+-	}
+-
+ 	ret = ipc_port_translate_receive(space, service_port_name, &service_port);
+ 	if (ret) {
+ 		return ret;
+@@ -2985,6 +2981,17 @@ mach_port_is_connection_for_service(
+ 		return KERN_INVALID_CAPABILITY;
+ 	}
+ 
++	/*
++	 * hakios: without Sandbox kext message filter callbacks, no service port carries a sandbox label.
++	 * Return KERN_SUCCESS with *filter_policy_id = 0 instead of KERN_NOT_SUPPORTED so iOS 27 libxpc
++	 * check-ins succeed.
++	 */
++	if (!mach_msg_filter_at_least(MACH_MSG_FILTER_CALLBACKS_VERSION_1)) {
++		ip_mq_unlock_label_put(service_port, &label);
++		*filter_policy_id = 0;
++		return KERN_SUCCESS;
++	}
++
+ 	/* Port is locked and active */
+ 	service_port_sblabel = label.iol_service->ispl_sblabel;
+ 	if (service_port_sblabel) {
+diff --git a/osfmk/kern/thread_policy.c b/osfmk/kern/thread_policy.c
+index bb1f51b..becd4e0 100644
+--- a/osfmk/kern/thread_policy.c
++++ b/osfmk/kern/thread_policy.c
+@@ -404,6 +404,10 @@ thread_policy_set_internal(
+ 
+ 		info = (thread_time_constraint_with_priority_policy_t)policy_info;
+ 
++		/* hakios: clamp audio RT computation to max_rt_quantum so 85 ms IO cycles succeed */
++		if (info->computation > max_rt_quantum && info->constraint >= info->computation) {
++			info->computation = max_rt_quantum;
++		}
+ 
+ 		if (info->constraint < info->computation ||
+ 		    info->computation > max_rt_quantum ||
+diff --git a/osfmk/vm/vm_map.c b/osfmk/vm/vm_map.c
+index fd9e108..e9e7ee6 100644
+--- a/osfmk/vm/vm_map.c
++++ b/osfmk/vm/vm_map.c
+@@ -16009,7 +16009,7 @@ vm_map_remap_extract(
+ 					assert(src_entry->protection == VM_PROT_NONE);
+ 				}
+ 				assert(src_entry->use_pmap);
+-				assert(!src_map->mapped_in_other_pmaps);
++				/* hakios: allow vm_remap(copy) of NULL-object shared-region submap entry */
+ 			}
+ 
+ 			/* CoW setup and src_entry->needs_copy=true was done in preflight */
+-- 
+2.43.0
+

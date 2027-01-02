@@ -1,0 +1,68 @@
+From 4b06dc1386cb9618a06e0784750681cf0f7b3e5e Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 19:32:32 +0800
+Subject: [PATCH 15/30] pandora: restore 16KB software PAGE_SIZE over 4KB
+ granule and enable ARMv8.1 PAN
+
+---
+ osfmk/arm/arm_init.c            | 12 +-----------
+ pexpert/pexpert/arm64/BCM2837.h |  4 +---
+ 2 files changed, 2 insertions(+), 14 deletions(-)
+
+diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
+index dc8f7a9..505bb1b 100644
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -425,17 +425,13 @@ arm_init(
+ 
+ 
+ 	{
+-		/* Native non-Apple 4K builds expose the hardware page size at any RAM size. */
+-#if !defined(APPLE_ARM64_ARCH_FAMILY) && !__ARM_16K_PG__
+-		PAGE_SHIFT_CONST = ARM_PGSHIFT;
+-#else
+ 		/*
+ 		 * Select the advertised kernel page size.
+ 		 */
+ 		if (args->memSize > 1ULL * 1024 * 1024 * 1024) {
+ 			/*
+ 			 * arm64 device with > 1GB of RAM:
+-			 * kernel uses 16KB pages.
++			 * kernel uses 16KB software pages over 4KB hardware granule.
+ 			 */
+ 			PAGE_SHIFT_CONST = PAGE_MAX_SHIFT;
+ 		} else {
+@@ -447,14 +443,8 @@ arm_init(
+ 			PAGE_SHIFT_CONST = ARM_PGSHIFT;
+ 		}
+ 
+-#endif
+-
+-#if !defined(APPLE_ARM64_ARCH_FAMILY) && !__ARM_16K_PG__
+-		page_shift_user32 = ARM_PGSHIFT;
+-#else
+ 		/* 32-bit apps always see 16KB page size */
+ 		page_shift_user32 = PAGE_MAX_SHIFT;
+-#endif
+ #ifdef  APPLETYPHOON
+ 		if (PE_parse_boot_argn("cpus_defeatures", &cpus_defeatures, sizeof(cpus_defeatures))) {
+ 			if ((cpus_defeatures & 0xF) != 0) {
+diff --git a/pexpert/pexpert/arm64/BCM2837.h b/pexpert/pexpert/arm64/BCM2837.h
+index adcc34c..c913ac9 100644
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -20,10 +20,8 @@
+ #define __ARM_DEBUG__             7
+ #define __ARM64_PMAP_SUBPAGE_L1__ 1
+ 
+-/* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
+-#if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN
++/* SM8850 (Oryon) has ARMv8.1+ PAN enabled on exception entry. */
+ #define __ARM_PAN_AVAILABLE__      1
+-#endif
+ 
+ /*
+  * arm64e on a non-Apple ARMv8.3 CPU: pointer authentication uses the
+-- 
+2.43.0
+

@@ -1,0 +1,62 @@
+From c3a1b8598b3b448043f86e5e3aa02b86549f97d5 Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 22:26:31 +0800
+Subject: [PATCH 25/30] pandora: fix Darwin 27 posix_spawnattr 0x100 tail
+ offset so kqworkloop limits do not SIGKILL daemons
+
+---
+ bsd/kern/kern_exec.c     | 18 ++++++++++++++++++
+ bsd/sys/spawn_internal.h |  8 ++++++++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index d836756..c2e20ce 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -4474,6 +4474,24 @@ posix_spawn(proc_t ap, struct posix_spawn_args *uap, int32_t *retval)
+ 			if ((error = copyin(px_args.attrp, &px_sa, px_sa_offset)) != 0) {
+ 				goto bad;
+ 			}
++			/*
++			 * hakios: Darwin 27 passes attr_size 0x100 with 8 new bytes after psa_sec_flags,
++			 * shifting psa_crash_count..psa_conclave_mem_limit by +8 bytes to offset 0xb4.
++			 * Without this fixup, launchd's crash count/throttle timeout gets misread as
++			 * psa_kqworkloop_hard_limit and every daemon is SIGKILLed on its first workloop.
++			 */
++			if (px_args.attr_size == PSA_DARWIN27_SIZE && IS_64BIT_PROCESS(p)) {
++				uint32_t tail[5];
++
++				if ((error = copyin(px_args.attrp + PSA_DARWIN27_TAIL, tail, sizeof(tail))) != 0) {
++					goto bad;
++				}
++				px_sa.psa_crash_count = tail[0];
++				px_sa.psa_throttle_timeout = tail[1];
++				px_sa.psa_kqworkloop_soft_limit = tail[2];
++				px_sa.psa_kqworkloop_hard_limit = tail[3];
++				px_sa.psa_conclave_mem_limit = tail[4];
++			}
+ 
+ 			imgp->ip_px_sa = &px_sa;
+ 		}
+diff --git a/bsd/sys/spawn_internal.h b/bsd/sys/spawn_internal.h
+index 4586f29..edac114 100644
+--- a/bsd/sys/spawn_internal.h
++++ b/bsd/sys/spawn_internal.h
+@@ -275,6 +275,14 @@ typedef struct _posix_spawnattr {
+ 	char                                *psa_conclave_id;         /* conclave string */
+ } *_posix_spawnattr_t;
+ 
++/*
++ * hakios: Darwin 27's struct _posix_spawnattr (attr_size 0x100): same as uck-12377 up to
++ * psa_sec_flags, then 8 bytes of new fields; psa_crash_count, psa_throttle_timeout,
++ * psa_kqworkloop_soft_limit, psa_kqworkloop_hard_limit and psa_conclave_mem_limit follow at 0xb4.
++ */
++#define PSA_DARWIN27_SIZE  0x100
++#define PSA_DARWIN27_TAIL  0xb4
++
+ /*
+  * Task Sec flags, psa_sec_flags
+  */
+-- 
+2.43.0
+

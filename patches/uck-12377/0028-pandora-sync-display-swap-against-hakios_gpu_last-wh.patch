@@ -1,0 +1,54 @@
+From 30edf174e51812554cbb76cf41bc9c8da4b158cf Mon Sep 17 00:00:00 2001
+From: lifengfeng05-code <lifengfeng05-code@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 23:00:52 +0800
+Subject: [PATCH 28/30] pandora: sync display swap against hakios_gpu_last()
+ when NativeMetal V2 leaves surface->drawn=0 and skip CPU dc cvac flush
+
+---
+ iokit/Kernel/BoardGPU.cpp                | 8 ++++++++
+ iokit/Kernel/MiniIOMobileFramebuffer.cpp | 3 ++-
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/iokit/Kernel/BoardGPU.cpp b/iokit/Kernel/BoardGPU.cpp
+index 00953da..31cd06c 100644
+--- a/iokit/Kernel/BoardGPU.cpp
++++ b/iokit/Kernel/BoardGPU.cpp
+@@ -485,6 +485,14 @@ MiniIOSurfaceDrawn(MiniIOSurface * surface, uint64_t milliseconds)
+ 	uint32_t fence = surface->drawn;
+ 	bool done = true;
+ 
++	/*
++	 * hakios: NativeMetal V2 submits via userptr/host buffers without tagging b->surface->drawn,
++	 * leaving surface->drawn == 0. Wait for the latest submitted GPU fence so the display never
++	 * scans out a half-rendered frame (which causes flicker and tearing).
++	 */
++	if (fence == 0 && hakios_gpu_ready()) {
++		fence = hakios_gpu_last();
++	}
+ 	if (fence != 0 && gGPULock != NULL) {
+ 		IOLockLock(gGPULock);
+ 		done = !hakios_gpu_ready() || gpuWait(fence, milliseconds);
+diff --git a/iokit/Kernel/MiniIOMobileFramebuffer.cpp b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+index 6af48d5..d34e7ba 100644
+--- a/iokit/Kernel/MiniIOMobileFramebuffer.cpp
++++ b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+@@ -190,6 +190,7 @@ static TUNABLE(uint32_t, gThreads, "fb_threads", 4);
+ static TUNABLE(uint32_t, gDirect, "fb_direct", 1);      /* (default since kernel.dd2-1207, owner OK'd 12-07) */
+ extern "C" bool hakios_dd_show(const void * pixels, uint32_t width, uint32_t height, uint32_t stride);
+ extern "C" void hakios_dd_off(void);
++extern "C" bool hakios_gpu_ready(void);
+ /*
+  * Boot-arg fb_neon=0: a pixel at a time, as before (popsicle, 2026-11-25). fb_one=0: with fb_double=1, the copy to the panel's
+  * memory after the whole frame is drawn, as before; by default, when one layer covers the panel and no readout is waited
+@@ -2736,7 +2737,7 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 			 * server never draws into the one being shown.
+ 			 */
+ 			if (held == s) {
+-				if (held->drawn == 0) {
++				if (held->drawn == 0 && !hakios_gpu_ready()) {
+ 					/* drawn by a processor, not the GPU: what it wrote may be in its cache yet */
+ 					uintptr_t from = (uintptr_t) held->pixels(), to = from + (uintptr_t) held->info.height * held->info.bytesPerRow;
+ 
+-- 
+2.43.0
+

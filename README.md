@@ -1,43 +1,40 @@
-# UniXNU pandora
+# UniXNU pandora (Xiaomi 17 Pro, SM8850 / Adreno 840v2)
 
 [中文](README.zh-CN.md)
 
-Part of [UniXNU](https://github.com/UniXNU/UniXNU). Xiaomi 17 Pro (`pandora`, SM8850 / qcom,canoe), sharing SM8850 resources with a future `UniXNU-sm8850-common`.
+Part of [UniXNU](https://github.com/UniXNU/UniXNU). Complete device support for **Xiaomi 17 Pro (`pandora`, `25098PN5AC`, Qualcomm SM8850 `qcom,canoe`, Adreno 840v2 `0x44050a31`)** running **iOS 27.3 (`24C69`)** on top of [`lifengfeng05-code/kernel_common`](https://github.com/lifengfeng05-code/kernel_common/tree/pandora/uck-12377) (`pandora/uck-12377`, Apple `xnu-12377.121.6`) and standalone **`NativeMetal V2`**.
 
-Target: **iOS 27.3 (`24C69`)** on the iPhone 18,1 kernel collection (arm64e, 16K CPU pages).
-The OS profile is `os-profiles/ios-27.3-24C69/profile.toml` in this repository, because
-UniXNU has no iOS 27 profile of its own.
-
-## Status
+## Status (Real-Hardware Verified on Xiaomi 17 Pro)
 
 | Area | Status | Details |
 | --- | --- | --- |
-| Kernel build | ⏳ In progress | profile, defconfig and device tree in place; `build kernel` not yet green |
-| Firmware (UEFI) | ⬜ Not ported | `pandoraPkg` does not exist; the sheng fork is pinned as a placeholder |
-| CPU / timer | ⬜ Not ported | 6 performance + 2 prime Oryon cores described in `dts/pandora.dts` |
-| Storage (UFS) | ⬜ Not ported | `ShengUfs` binds SM8550; a pandora UFS driver is required |
-| Display | ⬜ Not ported | legacy display path linked; DPU addresses unverified |
-| GPU (Adreno 840) | ✅ Bringup verified | Standalone `NativeMetal V2` (`0x44050a31`, Gen8 `ir3` + PM4, zero Vulkan/Turnip) verified on Xiaomi 17 Pro iOS 27.3 desktop (`reports/pandora-nativemetal-a840.md`) |
-| Input | ⬜ Not ported | keyboard/buttons through `ShengHidInput`, pandora touch driver missing |
-| Network | ⬜ Not ported | Wi-Fi/BT companion components not selected |
-
-Everything marked ⬜ needs board code or a shared SM8850 repository. The kernel step is the
-first goal: a `kernel.macho` built from the pinned XNU source with the 24C69 collection.
+| Kernel (`uck-12377`) | ✅ Verified | `pandora/uck-12377` @ `79e870f` (`xnu-12377.121.6`); **~10–20 s** cold RAM boot to `SpringBoard`, 380 processes, 0 panics (`reports/pandora-uck12377-bringup.md`) |
+| CPU / SMP / DVFS | ✅ Verified | All **7 Oryon cores (`CPU 0..6`)** online + **PSCI deep idle** (`0` refusals) + **SCMI-Perf DVFS** (up to 3.65 GHz) |
+| GPU (Adreno 840v2) | ✅ Verified | Standalone `NativeMetal V2` (`0x44050a31`, `9cbef28`, Gen8 `ir3` + PM4, zero Vulkan/Turnip): **61–89 FPS**, 222–902 MHz DVFS, 0 GPU faults (`reports/pandora-nativemetal-a840.md`) |
+| Display & Backlight | ✅ Verified | Main OLED (`1220×2656`, 120 Hz TE `fb_direct`), DCS backlight, Rear Display (`/dev/hakios-rear`) |
+| Input | ✅ Verified | Synaptics S3910 multi-touch + PMIC power/volume buttons |
+| Audio | ✅ Verified | ADSP + CS35L43 speaker amps (`18 dB`) + CoreAudio RT thread policy clamp |
+| Wi-Fi 7 & Bluetooth | ✅ Verified | Qualcomm Peach Wi-Fi 7 (DHCP + TCP + `MobileSafari`), Bluetooth (`gngbtfw20.tlv`) |
+| 5G Modem & IPA | ✅ Verified | `mpss` + `ipa55` (`0/0 faults`) |
+| Battery & Thermal | ✅ Verified | `vbat` + thermal sensors live |
+| Boot Safety | ✅ RAM-only | `xnuloader` RAM-only boot (`ufs_write=0`, never touches UFS/Android partitions) |
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `board.toml` | board identity, components, kernel archives, payload and boot image inputs |
-| `feeds.toml`, `unixnu.lock` | pinned source commits (`xnu`, `sm8850`, Apple references) |
+| `feeds.toml`, `unixnu.lock` | pinned source commits (`lifengfeng05-code/kernel_common` `pandora/uck-12377`, `sm8850`, Apple references) |
 | `configs/` | defconfigs: `pandora_ipados27`, `pandora_ipados27_4k`, `pandora_bringup` |
-| `os-profiles/ios-27.3-24C69/` | OS profile for build 24C69 |
+| `os-profiles/ios-27.3-24C69/` | OS profile for iOS 27.3 (`24C69`) |
 | `dts/pandora.dts` | board hardware description |
-| `patches/xnu/series` | device patch series (empty until pandora patches exist) |
-| `patches/nativemetal-a840/` | Adreno 840v2 (Gen8) NativeMetal V2 patch series, A8XX XML headers, and iOS 16.5 SDK compat header |
-| `scripts/pandora-nativemetal-a840/` | RAM-only experimental payload packer and on-device AGX ABI / Metal pixel & compute probes |
-| `reports/pandora-nativemetal-a840.md` | Real-hardware Adreno 840v2 NativeMetal V2 bringup report |
-| `.github/workflows/kernel.yml` | kernel-only CI |
+| `patches/uck-12377/` | complete 30-commit `pandora/uck-12377` kernel patch series (all 254 SM8850 drivers + iOS 27.3 bringup fixes) |
+| `patches/nativemetal-a840/` | Adreno 840v2 (Gen8) `NativeMetal V2` (`9cbef28`) patch series, A8XX XML headers, and iOS SDK compat header |
+| `patches/xnu/`, `patches/unixnu/` | device-level XNU & UniXNU build script patches |
+| `scripts/pandora-uck12377/` | RAM-only `uck-12377` payload packer and ramdisk `NativeMetal` updater |
+| `scripts/pandora-nativemetal-a840/` | experimental payload packer and on-device AGX ABI / Metal pixel & compute probes |
+| `reports/pandora-uck12377-bringup.md` | Full `uck-12377` + `NativeMetal V2` real-hardware verification report |
+| `reports/pandora-nativemetal-a840.md` | Real-hardware Adreno 840v2 `NativeMetal V2` bringup report |
 
 ## Build
 
@@ -45,28 +42,13 @@ first goal: a `kernel.macho` built from the pinned XNU source with the 24C69 col
 git clone --recurse-submodules https://github.com/UniXNU/UniXNU
 git clone --recurse-submodules https://github.com/lifengfeng05-code/UniXNU UniXNU-pandora
 cd UniXNU
+git apply ../UniXNU-pandora/patches/unixnu/0001-allow-local-xnu-revision.patch
 ./unixnu defconfig pandora_ipados27_defconfig --device ../UniXNU-pandora
 ./unixnu fetch
-./unixnu status --os ios-27.3-24C69 --json
-./unixnu ipsw info --os ios-27.3-24C69
-./unixnu tree --os ios-27.3-24C69
 ./unixnu build kernel --device ../UniXNU-pandora --os ios-27.3-24C69
 ```
 
 Kernel output: `out/pandora/ios-27.3-24C69/pandora_ipados27/kernel/kernel.macho`.
-Logs of every step: `out/pandora/ios-27.3-24C69/pandora_ipados27/logs/`.
-
-In GitHub: **Actions → kernel → Run workflow**, `os = ios-27.3-24C69`. The job prints the
-decoded kernelcache and its sha256, and uploads `kernel.macho` with all logs.
-
-## Pins still open
-
-These values come from the 24C69 images and are filled after the first successful run:
-
-* `[kernel.prelink] kernelcache_sha256` — sha256 of the decoded kernel collection.
-* `[kernel.prelink] early_security_init` — `com.apple.driver.AppleMobileFileIntegrity=<address>`.
-* `[root]` — APFS volume UUIDs and image sha256 of `OS` and `Cryptex1,SystemOS`.
-* `[payload.adt] chip_id`, `[userdata]` geometry, `[firmware]` DSC/FD of `pandoraPkg`.
 
 ## License
 

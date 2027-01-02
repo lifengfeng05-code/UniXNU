@@ -1,0 +1,18 @@
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -762,12 +762,12 @@
+ 	subs	x11, x11, #1
+ 	b.ne	1b
+ 	// Enable caches, MMU, ROP and JOP
+-	MOV64   x0, SCTLR_EL1_DEFAULT
++	MOV64   x0, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
+ 	MSR_SCTLR_EL1_X0
+ 	isb		sy
+ 
+ #if !VMAPPLE
+-	MOV64	x1, SCTLR_EL1_DEFAULT
++	MOV64	x1, (SCTLR_EL1_DEFAULT & ~SCTLR_PAC_KEYS_ENABLED)
+ 	cmp		x0, x1
+ 	bne		.
+ #endif /* !VMAPPLE */
